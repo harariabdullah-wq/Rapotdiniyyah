@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator account mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Verified lowercase Google email of the administrator."
+        },
+        "nama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the administrator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["email", "nama", "createdAt"]
+    },
+    "MadrasahProfile": {
+      "title": "MadrasahProfile",
+      "description": "Institutional kop surat settings, academic year, and custom logo for Madrasah Diniyyah Attahiyyah.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "alamat": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "kepala": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "kepalaIndo": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "tahunAjaran": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "semester": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "tglRapot": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tglRapotArab": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 250000 },
+        "ttdKepalaUrl": { "type": "string", "maxLength": 250000 },
+        "kopBaris1": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kopBaris2": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "judulRapot": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "nama",
+        "alamat",
+        "kepala",
+        "kepalaIndo",
+        "tahunAjaran",
+        "semester",
+        "tglRapot",
+        "tglRapotArab",
+        "logoUrl",
+        "ttdKepalaUrl",
+        "kopBaris1",
+        "kopBaris2",
+        "judulRapot",
+        "updatedAt"
+      ]
+    },
+    "Mapel": {
+      "title": "Mapel",
+      "description": "Bilingual academic subject belonging to category A, B, C, or D.",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "enum": ["attahiyyah"], "maxLength": 32 },
+        "kategori": { "type": "string", "enum": ["A", "B", "C", "D"], "maxLength": 2 },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "namaArab": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "urutan": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolId", "kategori", "nama", "namaArab", "urutan", "createdAt", "updatedAt"]
+    },
+    "Kelas": {
+      "title": "Kelas",
+      "description": "Academic class / marhalah assigned to a Wali Kelas via verified Google email.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "namaArab": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "waliKelas": { "type": "string", "maxLength": 120 },
+        "waliEmail": { "type": "string", "maxLength": 150 },
+        "mapelIds": {
+          "type": "array",
+          "description": "List of Mapel document IDs assigned to this specific class (max 60)."
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "namaArab", "waliKelas", "waliEmail", "createdAt", "updatedAt"]
+    },
+    "WaliKelas": {
+      "title": "WaliKelas",
+      "description": "Homeroom teacher (Mudarris Khususi) account authorized via Google email.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 150 },
+        "kelasId": { "type": "string", "maxLength": 128 },
+        "noHp": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Aktif", "Nonaktif"], "maxLength": 16 },
+        "ttdUrl": { "type": "string", "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "email", "kelasId", "noHp", "status", "ttdUrl", "createdAt", "updatedAt"]
+    },
+    "Santri": {
+      "title": "Santri",
+      "description": "Student biodata, subject grades, personality ratings, attendance, and teacher notes.",
+      "type": "object",
+      "properties": {
+        "nis": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "nisn": { "type": "string", "maxLength": 40 },
+        "nik": { "type": "string", "maxLength": 40 },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "namaArab": { "type": "string", "maxLength": 120 },
+        "kelasId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "waliEmail": { "type": "string", "maxLength": 150 },
+        "tmptLahir": { "type": "string", "maxLength": 80 },
+        "tglLahir": { "type": "string", "maxLength": 30 },
+        "jk": { "type": "string", "enum": ["Laki-laki", "Perempuan"], "maxLength": 20 },
+        "anakKe": { "type": "number" },
+        "tglDiterima": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Aktif", "Nonaktif", "Lulus", "Pindah"], "maxLength": 20 },
+        "alamat": { "type": "string", "maxLength": 300 },
+        "namaAyah": { "type": "string", "maxLength": 120 },
+        "kerjaAyah": { "type": "string", "maxLength": 100 },
+        "namaIbu": { "type": "string", "maxLength": 120 },
+        "kerjaIbu": { "type": "string", "maxLength": 100 },
+        "namaWali": { "type": "string", "maxLength": 120 },
+        "noHp": { "type": "string", "maxLength": 40 },
+        "alamatOrtu": { "type": "string", "maxLength": 300 },
+        "foto": { "type": "string", "maxLength": 250000 },
+        "nilai": { "type": "object" },
+        "kepribadian": { "type": "object" },
+        "absensi": { "type": "object" },
+        "catatan": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "nis",
+        "nisn",
+        "nik",
+        "nama",
+        "namaArab",
+        "kelasId",
+        "waliEmail",
+        "tmptLahir",
+        "tglLahir",
+        "jk",
+        "anakKe",
+        "tglDiterima",
+        "status",
+        "alamat",
+        "namaAyah",
+        "kerjaAyah",
+        "namaIbu",
+        "kerjaIbu",
+        "namaWali",
+        "noHp",
+        "alamatOrtu",
+        "foto",
+        "nilai",
+        "kepribadian",
+        "absensi",
+        "catatan",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin UIDs."
+    },
+    "/madrasah/{docId}": {
+      "schema": { "$ref": "#/entities/MadrasahProfile" },
+      "description": "Single institutional profile document at /madrasah/profile."
+    },
+    "/mapel/{mapelId}": {
+      "schema": { "$ref": "#/entities/Mapel" },
+      "description": "Bilingual curriculum subjects across categories A, B, C, and D."
+    },
+    "/kelas/{kelasId}": {
+      "schema": { "$ref": "#/entities/Kelas" },
+      "description": "Classes / marhalah linked to assigned Wali Kelas email."
+    },
+    "/waliKelas/{waliId}": {
+      "schema": { "$ref": "#/entities/WaliKelas" },
+      "description": "Wali Kelas (Mudarris Khususi) staff records and digital signatures."
+    },
+    "/santri/{santriId}": {
+      "schema": { "$ref": "#/entities/Santri" },
+      "description": "Student biodata, scores, personality, attendance, and notes scoped by waliEmail."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "e-Rapot Madrasah Diniyyah Attahiyyah",
+  "description": "Aplikasi manajemen nilai dan pencetakan rapot bilingual Indonesia-Arab Madrasah Diniyyah Attahiyyah dengan sinkronisasi real-time Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

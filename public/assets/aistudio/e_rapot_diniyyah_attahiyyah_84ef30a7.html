@@ -1,0 +1,2787 @@
+<!DOCTYPE html>
+<html lang="id" class="h-full bg-[#F4F7FA]">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>e-Rapot Madrasah Diniyyah Attahiyyah</title>
+    <!-- PWA Manifest Dynamic Data URI -->
+    <link rel="manifest" href="data:application/json;charset=utf-8,%7B%22name%22%3A%22e-Rapot%20Diniyyah%20Attahiyyah%22%2C%22short_name%22%3A%22eRapot%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23F4F7FA%22%2C%22theme_color%22%3A%22%2347B881%22%7D">
+    <meta name="theme-color" content="#47B881">
+    
+    <!-- Google Fonts: Plus Jakarta Sans & Amiri -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        emerald: {
+                            50: '#E6F7EF',
+                            100: '#C2EED7',
+                            400: '#52C68F',
+                            500: '#47B881',
+                            600: '#39A872',
+                            700: '#2D875B',
+                            800: '#226545'
+                        },
+                        canvas: '#F4F7FA'
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        amiri: ['Amiri', 'serif']
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Custom scrollbars for subtle inner scrolls */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.03);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+
+        /* F4 / A4 Paper Preview Stage */
+        .paper-sheet-F4 {
+            width: 215mm;
+            min-height: 330mm;
+            box-sizing: border-box;
+        }
+        .paper-sheet-A4 {
+            width: 210mm;
+            min-height: 297mm;
+            box-sizing: border-box;
+        }
+        .paper-preview-scaler {
+            transform-origin: top center;
+            transition: transform 0.2s ease;
+        }
+        
+        /* Print Stylesheet for Official Reports & Biodata */
+        @media print {
+            html, body {
+                height: auto !important;
+                overflow: visible !important;
+                background: white !important;
+                color: black !important;
+                font-size: 10.5pt !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            #app, main, #rapot-stage-wrapper, #rapot-scale-box {
+                display: block !important;
+                height: auto !important;
+                width: 100% !important;
+                overflow: visible !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                transform: none !important;
+            }
+            .no-print, header, nav, aside, #right-summary-panel, #toast-container, .print-hide {
+                display: none !important;
+            }
+            .print-area {
+                display: block !important;
+                width: 100% !important;
+                min-height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            .page-break {
+                page-break-after: always;
+            }
+            .print-border-dotted {
+                border-style: dotted !important;
+            }
+        }
+
+        /* Glassmorphism utility */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+    </style>
+    <style id="dynamic-print-page-style">
+        @media print {
+            @page {
+                size: 215mm 330mm;
+                margin: 10mm 12mm;
+            }
+        }
+    </style>
+</head>
+<body class="h-full font-sans antialiased text-slate-800 flex flex-col min-h-screen">
+
+    <div id="app" class="flex-1 flex flex-col min-h-screen">
+        <!-- APP MOUNT POINT -->
+    </div>
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- MODAL CONTAINER -->
+    <div id="modal-container" class="no-print"></div>
+
+    <!-- FIREBASE & MAIN ES MODULE APP LOGIC -->
+    <script type="module">
+        // =========================================================================
+        // 1. SAKLAR MODE & ARSITEKTUR FIREBASE
+        // =========================================================================
+        const IS_PREVIEW = true; // Ubah menjadi false saat siap deploy ke Firebase Firestore Production
+
+        const firebaseConfig = {
+            apiKey: "API_KEY_ANDA",
+            authDomain: "PROJECT_ID.firebaseapp.com",
+            projectId: "PROJECT_ID",
+            storageBucket: "PROJECT_ID.appspot.com",
+            messagingSenderId: "SENDER_ID",
+            appId: "APP_ID"
+        };
+
+        // Standard dynamic Firebase import for production fallback
+        let db = null, auth = null;
+        if (!IS_PREVIEW) {
+            import("https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js").then(({ initializeApp }) => {
+                const app = initializeApp(firebaseConfig);
+                import("https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js").then(({ getAuth }) => { auth = getAuth(app); });
+                import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ getFirestore }) => { db = getFirestore(app); });
+            });
+        }
+
+        // Service Worker Dynamic Blob PWA Registration
+        if ('serviceWorker' in navigator) {
+            const swCode = `self.addEventListener('fetch', function(e) { e.respondWith(fetch(e.request)); });`;
+            const blob = new Blob([swCode], { type: 'text/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(() => {});
+        }
+
+        // =========================================================================
+        // IN-MEMORY STATE (MODE PREVIEW PRE-FILLED DUMMY DATA)
+        // =========================================================================
+        const state = {
+            currentUser: null, // { role: 'admin' | 'wali', name: string, username?: string }
+            activeTab: 'dashboard', // dashboard, santri, biodata, input-nilai, cetak-rapot, kelas, wali-kelas, mapel, pengaturan
+            selectedClassId: 'c1',
+            selectedSantriId: 's1',
+            printPaperSize: 'F4', // Default F4 (215mm x 330mm) atau A4
+            previewZoom: 'fit', // 'fit' | '75' | '100'
+            visiblePasswords: {},
+            
+            // Dummy Data Preview
+            madrasah: {
+                nama: "MADRASAH DINIYYAH ATTAHIYYAH",
+                alamat: "Jl. Kh Ahmad Dahlan Cantiga Rt 05 Rw 06 Kel.Petir Kec.Cipondoh Kota Tangerang",
+                kepala: "بيان فزاني المجاني",
+                kepalaIndo: "Bayan Fazzani Al-Majani",
+                tahunAjaran: "2025/2026",
+                semester: "1 (Ganjil)",
+                tglRapot: "13 Desember 2025",
+                tglRapotArab: "١٣ ديسمبر ٢٠٢٥",
+                logoUrl: ""
+            },
+            
+            kelas: [
+                { id: 'c1', nama: 'Al-Awwal Al-Ula A', namaArab: 'الاول الاولى أ', waliKelas: 'Irza Syauqi, S.Pd', waliUsername: 'ustadz' }
+            ],
+            
+            waliKelasList: [
+                {
+                    id: 'w1',
+                    username: 'ustadz',
+                    password: '123',
+                    nama: 'Irza Syauqi, S.Pd',
+                    kelasId: 'c1',
+                    noHp: '081234560001',
+                    status: 'Aktif',
+                    ttdUrl: ''
+                }
+            ],
+            
+            mapel: [
+                // Kategori A: TES TULIS (6 mapel)
+                { id: 'm1', kategori: 'A', nama: 'Tauhid', namaArab: 'التوحيد', urutan: 1 },
+                { id: 'm2', kategori: 'A', nama: 'Fiqih', namaArab: 'الفقه', urutan: 2 },
+                { id: 'm3', kategori: 'A', nama: 'Akhlaq', namaArab: 'الأخلاق', urutan: 3 },
+                { id: 'm4', kategori: 'A', nama: 'Tajwid', namaArab: 'التجويد', urutan: 4 },
+                { id: 'm5', kategori: 'A', nama: 'Hadits', namaArab: 'الحديث', urutan: 5 },
+                { id: 'm6', kategori: 'A', nama: 'Tarikh', namaArab: 'التاريخ', urutan: 6 },
+                // Kategori B: QIROATUL KUTUB (1 mapel)
+                { id: 'm7', kategori: 'B', nama: 'Safinah / Al-Qira\'ah', namaArab: 'السفينة / القراءة', urutan: 7 },
+                // Kategori C: MUHAFADZOH (1 mapel)
+                { id: 'm8', kategori: 'C', nama: 'Hafalan Surat & Doa', namaArab: 'حفظ الصور والأدعية', urutan: 8 },
+                // Kategori D: PROGRAM UNGGULAN (2 mapel)
+                { id: 'm9', kategori: 'D', nama: 'Halaqoh Quran', namaArab: 'حلقة القرآن', urutan: 9 },
+                { id: 'm10', kategori: 'D', nama: 'Muhadoroh', namaArab: 'المحاضرة', urutan: 10 }
+            ],
+
+            santri: [
+                {
+                    id: 's1',
+                    nis: '202507001',
+                    nisn: '3123456789',
+                    nik: '3671012345670001',
+                    nama: 'ABDUL ROZAK',
+                    namaArab: 'عبد الرزاق',
+                    kelasId: 'c1',
+                    tmptLahir: 'Tangerang',
+                    tglLahir: '2012-05-12',
+                    jk: 'Laki-laki',
+                    anakKe: 2,
+                    tglDiterima: '2023-07-15',
+                    status: 'Aktif',
+                    alamat: 'Jl. Cantiga No. 12 Rt 05 Rw 06 Petir Cipondoh Tangerang',
+                    namaAyah: 'Ahmad Rozak',
+                    kerjaAyah: 'Wiraswasta',
+                    namaIbu: 'Siti Fatimah',
+                    kerjaIbu: 'Ibu Rumah Tangga',
+                    namaWali: '-',
+                    noHp: '081234567890',
+                    alamatOrtu: 'Jl. Cantiga No. 12 Rt 05 Rw 06 Petir Cipondoh Tangerang',
+                    foto: '',
+                    nilai: {
+                        'm1': 85, 'm2': 70, 'm3': 90, 'm4': 85, 'm5': 80, 'm6': 92,
+                        'm7': 80, 'm8': 80, 'm9': 70, 'm10': 70
+                    },
+                    kepribadian: { kelakuan: 'A', kerajinan: 'A', kerapihan: 'A' },
+                    absensi: { sakit: 5, izin: 0, alpa: 0 },
+                    catatan: 'Jaga niat, kuatkan tekad & perbanyak murojaah. Siapkan dirimu untuk mengikuti sidang munaqosyah.'
+                },
+                {
+                    id: 's2',
+                    nis: '202507002',
+                    nisn: '3123456790',
+                    nik: '3671012345670002',
+                    nama: 'MUHAMMAD FARHAN',
+                    namaArab: 'محمد فرحان',
+                    kelasId: 'c1',
+                    tmptLahir: 'Jakarta',
+                    tglLahir: '2012-08-18',
+                    jk: 'Laki-laki',
+                    anakKe: 1,
+                    tglDiterima: '2023-07-15',
+                    status: 'Aktif',
+                    alamat: 'Jl. KH Ahmad Dahlan No. 45 Cipondoh Tangerang',
+                    namaAyah: 'Farhan Senior',
+                    kerjaAyah: 'Pegawai Swasta',
+                    namaIbu: 'Nur Hasanah',
+                    kerjaIbu: 'Guru',
+                    namaWali: '-',
+                    noHp: '081987654321',
+                    alamatOrtu: 'Jl. KH Ahmad Dahlan No. 45 Cipondoh Tangerang',
+                    foto: '',
+                    nilai: {
+                        'm1': 90, 'm2': 88, 'm3': 95, 'm4': 90, 'm5': 85, 'm6': 90,
+                        'm7': 85, 'm8': 90, 'm9': 85, 'm10': 85
+                    },
+                    kepribadian: { kelakuan: 'A', kerajinan: 'A', kerapihan: 'A' },
+                    absensi: { sakit: 1, izin: 1, alpa: 0 },
+                    catatan: 'Pertahankan prestasi luar biasa ini, jadilah teladan bagi teman-temanmu.'
+                }
+            ]
+        };
+
+        // =========================================================================
+        // HELPER UTILS & TERBILANG CONVERTERS
+        // =========================================================================
+        function toArabicDigits(strOrNum) {
+            if (strOrNum === null || strOrNum === undefined) return '٠';
+            const digits = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+            return String(strOrNum).replace(/[0-9]/g, w => digits[parseInt(w)]);
+        }
+
+        function terbilangIndonesia(n) {
+            n = Math.round(Number(n) || 0);
+            if (n === 0) return "Nol";
+            if (n === 100) return "Seratus";
+            
+            const satuan = ["", "Satu", "Dua", "Tiga", "Empat", "Lima", "Enam", "Tujuh", "Delapan", "Sembilan", "Sepuluh", "Sebelas"];
+            if (n < 12) return satuan[n];
+            if (n < 20) return satuan[n - 10] + " Belas";
+            if (n < 100) {
+                const puluhan = Math.floor(n / 10);
+                const sisa = n % 10;
+                return satuan[puluhan] + " Puluh" + (sisa ? " " + satuan[sisa] : "");
+            }
+            return String(n);
+        }
+
+        function terbilangArab(n) {
+            n = Math.round(Number(n) || 0);
+            if (n === 0) return "صفر";
+            if (n === 100) return "مائة";
+
+            const units = ["", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة"];
+            const teens = ["عشر", "إحدى عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"];
+            const tens = ["", "عشرة", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"];
+
+            if (n <= 10) return units[n];
+            if (n < 20) return teens[n - 10];
+            if (n < 100) {
+                const u = n % 10;
+                const t = Math.floor(n / 10);
+                if (u === 0) return tens[t];
+                if (u === 2) return "اثناني و " + tens[t]; // Presisi sesuai format Attahiyyah
+                return units[u] + " و " + tens[t];
+            }
+            return String(n);
+        }
+
+        function predikatKepribadian(code) {
+            switch(code) {
+                case 'A': return 'Sangat Baik';
+                case 'B': return 'Baik';
+                case 'C': return 'Cukup';
+                case 'D': return 'Kurang';
+                default: return 'Sangat Baik';
+            }
+        }
+
+        function calculateSantriStats(s) {
+            const mapelValues = Object.values(s.nilai || {}).map(v => Number(v) || 0);
+            const total = mapelValues.reduce((a, b) => a + b, 0);
+            const count = state.mapel.length || 1;
+            const avg = Math.round(total / count);
+            return { total, avg };
+        }
+
+        function getSantriRank(santriId) {
+            const list = state.santri.map(s => {
+                const stats = calculateSantriStats(s);
+                return { id: s.id, total: stats.total };
+            }).sort((a, b) => b.total - a.total);
+
+            const rank = list.findIndex(item => item.id === santriId) + 1;
+            return rank > 0 ? rank : 1;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bg = type === 'success' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white';
+            toast.className = `${bg} px-4 py-3 rounded-xl shadow-xl font-medium text-sm transition-all duration-300 transform translate-y-2 opacity-0 flex items-center gap-2 pointer-events-auto`;
+            toast.innerHTML = `<i data-lucide="${type === 'success' ? 'check-circle' : 'alert-circle'}" class="w-5 h-5"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+        window.showToast = showToast;
+
+        window.setPrintPaperSize = function(size) {
+            state.printPaperSize = size;
+            updateDynamicPrintPageStyle();
+            render();
+        };
+
+        window.setPreviewZoom = function(mode) {
+            state.previewZoom = mode;
+            render();
+        };
+
+        function updateDynamicPrintPageStyle() {
+            const styleEl = document.getElementById('dynamic-print-page-style');
+            if (!styleEl) return;
+            const pageSize = state.printPaperSize === 'F4' ? '215mm 330mm' : '210mm 297mm';
+            styleEl.textContent = `@media print { @page { size: ${pageSize}; margin: 10mm 12mm; } }`;
+        }
+
+        function updateF4PreviewScale() {
+            if (state.activeTab !== 'cetak-rapot') return;
+            const stage = document.getElementById('rapot-stage-wrapper');
+            const scaleBox = document.getElementById('rapot-scale-box');
+            const sheet = document.getElementById('rapot-single-print');
+            const indicator = document.getElementById('preview-scale-label');
+            if (!stage || !scaleBox || !sheet) return;
+
+            // Reset scale first to measure real sheet dimensions
+            scaleBox.style.transform = 'scale(1)';
+            scaleBox.style.height = 'auto';
+
+            const sheetW = sheet.offsetWidth || 812;
+            const sheetH = sheet.offsetHeight || 1247;
+            const availW = Math.max(stage.clientWidth - 32, 300);
+            const availH = Math.max(stage.clientHeight - 28, 360);
+
+            let scale = 1;
+            if (state.previewZoom === 'fit') {
+                const scaleW = availW / sheetW;
+                const scaleH = availH / sheetH;
+                scale = Math.min(scaleW, scaleH, 1);
+            } else if (state.previewZoom === '75') {
+                scale = Math.min(0.75, availW / sheetW);
+            } else {
+                scale = 1;
+            }
+
+            scaleBox.style.transform = `scale(${scale})`;
+            scaleBox.style.width = `${sheetW}px`;
+            scaleBox.style.height = `${Math.ceil(sheetH * scale)}px`;
+            if (indicator) {
+                indicator.textContent = `${Math.round(scale * 100)}%`;
+            }
+        }
+
+        window.closeModal = function() {
+            const container = document.getElementById('modal-container');
+            if (container) container.innerHTML = '';
+        };
+
+        window.openModalAddSantri = function() {
+            const container = document.getElementById('modal-container');
+            if (!container) return;
+            container.innerHTML = `
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+                            <h3 class="font-bold text-slate-800 text-base">Tambah Santri Baru</h3>
+                            <button onclick="window.closeModal()" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </div>
+                        <form onsubmit="window.handleAddSantriSubmit(event)" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Nomor Qaid / NIS</label>
+                                <input type="text" name="nis" required placeholder="Contoh: 202507003" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap</label>
+                                <input type="text" name="nama" required placeholder="Contoh: AHMAD FAUZI" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Arab (Opsional)</label>
+                                <input type="text" name="namaArab" dir="rtl" placeholder="أحمد فوزي" class="w-full px-3 py-2 text-xs font-amiri bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Jenis Kelamin</label>
+                                <select name="jk" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option value="Laki-laki">Laki-laki</option>
+                                    <option value="Perempuan">Perempuan</option>
+                                </select>
+                            </div>
+                            <div class="flex justify-end gap-2 pt-3">
+                                <button type="button" onclick="window.closeModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Batal</button>
+                                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700">Simpan Santri</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        };
+
+        window.handleAddSantriSubmit = function(e) {
+            e.preventDefault();
+            const f = e.target;
+            const newId = 's' + Date.now();
+            const defaultNilai = {};
+            state.mapel.forEach(m => { defaultNilai[m.id] = 0; });
+            state.santri.push({
+                id: newId,
+                nis: f.nis.value.trim(),
+                nisn: '',
+                nik: '',
+                nama: f.nama.value.trim().toUpperCase(),
+                namaArab: f.namaArab.value.trim(),
+                kelasId: state.selectedClassId,
+                tmptLahir: '',
+                tglLahir: '',
+                jk: f.jk.value,
+                anakKe: 1,
+                tglDiterima: '',
+                status: 'Aktif',
+                alamat: '',
+                namaAyah: '',
+                kerjaAyah: '',
+                namaIbu: '',
+                kerjaIbu: '',
+                namaWali: '-',
+                noHp: '',
+                alamatOrtu: '',
+                foto: '',
+                nilai: defaultNilai,
+                kepribadian: { kelakuan: 'A', kerajinan: 'A', kerapihan: 'A' },
+                absensi: { sakit: 0, izin: 0, alpa: 0 },
+                catatan: ''
+            });
+            state.selectedSantriId = newId;
+            window.closeModal();
+            showToast('Santri baru berhasil ditambahkan!');
+            render();
+        };
+
+        window.openModalAddKelas = function() {
+            const container = document.getElementById('modal-container');
+            if (!container) return;
+            container.innerHTML = `
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+                            <h3 class="font-bold text-slate-800 text-base">Tambah Kelas Baru</h3>
+                            <button onclick="window.closeModal()" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </div>
+                        <form onsubmit="window.handleAddKelasSubmit(event)" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Kelas (Indonesia)</label>
+                                <input type="text" name="nama" required placeholder="Contoh: Al-Awwal Al-Ula B" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Kelas (Arab)</label>
+                                <input type="text" name="namaArab" required dir="rtl" placeholder="الاول الاولى ب" class="w-full px-3 py-2 text-xs font-amiri bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Wali Kelas</label>
+                                <input type="text" name="waliKelas" required placeholder="Contoh: Ust. Ahmad, S.Pd" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Username Login Wali Kelas</label>
+                                <input type="text" name="waliUsername" required placeholder="Contoh: ustadz2" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div class="flex justify-end gap-2 pt-3">
+                                <button type="button" onclick="window.closeModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Batal</button>
+                                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700">Simpan Kelas</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        };
+
+        window.handleAddKelasSubmit = function(e) {
+            e.preventDefault();
+            const f = e.target;
+            const newId = 'c' + Date.now();
+            const uname = f.waliUsername.value.trim();
+            state.kelas.push({
+                id: newId,
+                nama: f.nama.value.trim(),
+                namaArab: f.namaArab.value.trim(),
+                waliKelas: f.waliKelas.value.trim(),
+                waliUsername: uname
+            });
+            state.waliKelasList.push({
+                id: 'w' + Date.now(),
+                username: uname,
+                password: '123',
+                nama: f.waliKelas.value.trim(),
+                kelasId: newId,
+                noHp: '',
+                status: 'Aktif',
+                ttdUrl: ''
+            });
+            window.closeModal();
+            showToast('Kelas & akun wali kelas berhasil ditambahkan (password default: 123)');
+            render();
+        };
+
+        // =========================================================================
+        // CRUD WALI KELAS (MUDARRIS KHUSUSI)
+        // =========================================================================
+        window.toggleWaliPass = function(id) {
+            state.visiblePasswords[id] = !state.visiblePasswords[id];
+            render();
+        };
+
+        window.openModalWali = function(editId = null) {
+            const container = document.getElementById('modal-container');
+            if (!container) return;
+            const existing = editId ? state.waliKelasList.find(w => w.id === editId) : null;
+
+            container.innerHTML = `
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+                            <h3 class="font-bold text-slate-800 text-base">${existing ? 'Edit Data Wali Kelas' : 'Tambah Wali Kelas Baru'}</h3>
+                            <button onclick="window.closeModal()" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        </div>
+                        <form onsubmit="window.handleSaveWali(event, '${editId || ''}')" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">Nama Lengkap & Gelar</label>
+                                <input type="text" name="nama" required value="${existing ? existing.nama : ''}" placeholder="Contoh: Irza Syauqi, S.Pd" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 mb-1">Username Login</label>
+                                    <input type="text" name="username" required value="${existing ? existing.username : ''}" placeholder="ustadz_b" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 mb-1">Password Login</label>
+                                    <input type="text" name="password" required value="${existing ? existing.password : '123'}" placeholder="Password" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 mb-1">Kelas Binaan</label>
+                                    <select name="kelasId" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="">-- Belum Ditugaskan --</option>
+                                        ${state.kelas.map(k => `<option value="${k.id}" ${existing && existing.kelasId === k.id ? 'selected' : ''}>${k.nama}</option>`).join('')}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 mb-1">Status Akun</label>
+                                    <select name="status" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="Aktif" ${!existing || existing.status === 'Aktif' ? 'selected' : ''}>Aktif</option>
+                                        <option value="Nonaktif" ${existing && existing.status === 'Nonaktif' ? 'selected' : ''}>Nonaktif</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 mb-1">No. HP / WhatsApp</label>
+                                <input type="text" name="noHp" value="${existing ? (existing.noHp || '') : ''}" placeholder="0812xxxxxxxx" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                                <button type="button" onclick="window.closeModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Batal</button>
+                                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 rounded-xl hover:bg-emerald-700">${existing ? 'Simpan Perubahan' : 'Tambah Wali Kelas'}</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        };
+
+        window.handleSaveWali = function(e, editId) {
+            e.preventDefault();
+            const f = e.target;
+            const nama = f.nama.value.trim();
+            const username = f.username.value.trim();
+            const password = f.password.value.trim();
+            const kelasId = f.kelasId.value;
+            const status = f.status.value;
+            const noHp = f.noHp.value.trim();
+
+            const duplicate = state.waliKelasList.find(w => w.username.toLowerCase() === username.toLowerCase() && w.id !== editId);
+            if (duplicate) {
+                showToast('Username sudah dipakai wali kelas lain!', 'error');
+                return;
+            }
+
+            if (editId) {
+                const target = state.waliKelasList.find(w => w.id === editId);
+                if (target) {
+                    target.nama = nama;
+                    target.username = username;
+                    target.password = password;
+                    target.kelasId = kelasId;
+                    target.status = status;
+                    target.noHp = noHp;
+                }
+                showToast('Data wali kelas berhasil diperbarui!');
+            } else {
+                state.waliKelasList.push({
+                    id: 'w' + Date.now(),
+                    nama,
+                    username,
+                    password,
+                    kelasId,
+                    status,
+                    noHp,
+                    ttdUrl: ''
+                });
+                showToast('Wali kelas baru berhasil ditambahkan!');
+            }
+
+            // Sinkronisasi nama wali kelas ke data kelas terkait
+            if (kelasId) {
+                const k = state.kelas.find(item => item.id === kelasId);
+                if (k) {
+                    k.waliKelas = nama;
+                    k.waliUsername = username;
+                }
+            }
+
+            window.closeModal();
+            render();
+        };
+
+        window.handleTtdWaliUpload = function(e, waliId) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const w = state.waliKelasList.find(item => item.id === waliId);
+                if (w) {
+                    w.ttdUrl = ev.target.result;
+                    showToast(`Tanda tangan ${w.nama} berhasil diunggah!`);
+                    render();
+                }
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.confirmDeleteWali = function(waliId) {
+            const w = state.waliKelasList.find(item => item.id === waliId);
+            if (!w) return;
+            const container = document.getElementById('modal-container');
+            container.innerHTML = `
+                <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-6 text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="trash-2" class="w-6 h-6"></i>
+                        </div>
+                        <h3 class="font-bold text-slate-800 text-base">Hapus Wali Kelas?</h3>
+                        <p class="text-xs text-slate-500 mt-1">Akun <strong>${w.nama}</strong> (${w.username}) akan dihapus dari daftar wali kelas.</p>
+                        <div class="flex justify-center gap-2 mt-5">
+                            <button onclick="window.closeModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Batal</button>
+                            <button onclick="window.executeDeleteWali('${w.id}')" class="px-4 py-2 text-xs font-bold text-white bg-rose-600 rounded-xl hover:bg-rose-700">Ya, Hapus</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        };
+
+        window.executeDeleteWali = function(waliId) {
+            state.waliKelasList = state.waliKelasList.filter(w => w.id !== waliId);
+            window.closeModal();
+            showToast('Data wali kelas berhasil dihapus!');
+            render();
+        };
+
+        // =========================================================================
+        // VIEW RENDERERS
+        // =========================================================================
+        function render() {
+            const app = document.getElementById('app');
+            if (!state.currentUser) {
+                app.innerHTML = renderLoginPage();
+            } else {
+                app.innerHTML = renderMainApp();
+            }
+            lucide.createIcons();
+            updateDynamicPrintPageStyle();
+            if (state.activeTab === 'cetak-rapot') {
+                requestAnimationFrame(() => updateF4PreviewScale());
+            }
+        }
+
+        // -------------------------------------------------------------------------
+        // 2. LOGIN PAGE (HYBRID ADMIN & WALI KELAS - TANPA LOGIN SANTRI)
+        // -------------------------------------------------------------------------
+        function renderLoginPage() {
+            return `
+            <div class="min-h-screen bg-gradient-to-br from-emerald-50 via-canvas to-emerald-100/50 flex flex-col justify-center items-center p-4 relative overflow-hidden">
+                <!-- Decorative Circles -->
+                <div class="absolute -top-24 -left-24 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="w-full max-w-md bg-white/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-emerald-100 p-8 relative z-10">
+                    
+                    <!-- Header Branding -->
+                    <div class="text-center mb-6">
+                        <div class="w-20 h-20 bg-gradient-to-tr from-emerald-600 to-emerald-400 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/30 text-white mb-3">
+                            <i data-lucide="book-open-check" class="w-10 h-10"></i>
+                        </div>
+                        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">e-Rapot Attahiyyah</h1>
+                        <p class="text-xs font-semibold text-emerald-600 uppercase tracking-widest mt-1 font-amiri text-base">المدرسة الدينية التحية</p>
+                    </div>
+
+                    ${IS_PREVIEW ? `
+                    <!-- Preview Mode Info Badge -->
+                    <div class="mb-6 bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3 text-xs text-slate-600 flex items-start gap-2.5">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+                        <div>
+                            <span class="font-bold text-emerald-700">Mode Preview Active</span>
+                            <div class="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                                • <b>Wali Kelas Demo:</b> Username: <code class="bg-white px-1 py-0.5 rounded border border-emerald-200 font-mono text-emerald-700">ustadz</code> | Pass: <code class="bg-white px-1 py-0.5 rounded border border-emerald-200 font-mono text-emerald-700">123</code><br>
+                                • <b>Admin Demo:</b> Email: <code class="bg-white px-1 py-0.5 rounded border border-emerald-200 font-mono text-emerald-700">admin@attahiyyah.sch.id</code> | Pass: <code class="bg-white px-1 py-0.5 rounded border border-emerald-200 font-mono text-emerald-700">admin123</code>
+                            </div>
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    <!-- Hybrid Login Role Tabs (Hanya Admin & Wali Kelas) -->
+                    <div class="flex p-1 bg-slate-100 rounded-2xl mb-6" id="login-tabs">
+                        <button onclick="window.switchLoginRole('wali')" id="tab-btn-wali" class="flex-1 py-2.5 text-xs font-bold rounded-xl transition-all shadow-sm bg-white text-emerald-700">
+                            Wali Kelas (Mudarris)
+                        </button>
+                        <button onclick="window.switchLoginRole('admin')" id="tab-btn-admin" class="flex-1 py-2.5 text-xs font-semibold rounded-xl text-slate-500 transition-all hover:text-slate-800">
+                            Admin / Kepala
+                        </button>
+                    </div>
+
+                    <!-- Login Form -->
+                    <form id="login-form" onsubmit="window.handleLoginSubmit(event)" class="space-y-4">
+                        <input type="hidden" id="login-role" value="wali">
+                        
+                        <div>
+                            <label id="input-label-identifier" class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Username Wali Kelas</label>
+                            <div class="relative">
+                                <i data-lucide="user" class="w-5 h-5 text-slate-400 absolute left-3.5 top-3"></i>
+                                <input type="text" id="login-identifier" required value="ustadz" placeholder="Masukkan username" class="w-full pl-11 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all outline-none">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Kata Sandi / Password</label>
+                            <div class="relative">
+                                <i data-lucide="lock" class="w-5 h-5 text-slate-400 absolute left-3.5 top-3"></i>
+                                <input type="password" id="login-password" required value="123" placeholder="••••••••" class="w-full pl-11 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all outline-none">
+                            </div>
+                        </div>
+
+                        <button type="submit" class="w-full py-3 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/25 transition-all transform active:scale-[0.99] flex items-center justify-center gap-2 mt-2">
+                            <span>Masuk ke Sistem</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </form>
+
+                    <div class="mt-6 text-center text-xs text-slate-400">
+                        &copy; 2025 Madrasah Diniyyah Attahiyyah. All Rights Reserved.
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+        window.switchLoginRole = function(role) {
+            const formRole = document.getElementById('login-role');
+            const tabWali = document.getElementById('tab-btn-wali');
+            const tabAdmin = document.getElementById('tab-btn-admin');
+            const labelId = document.getElementById('input-label-identifier');
+            const inputId = document.getElementById('login-identifier');
+            const inputPass = document.getElementById('login-password');
+
+            formRole.value = role;
+            if (role === 'wali') {
+                tabWali.className = 'flex-1 py-2.5 text-xs font-bold rounded-xl transition-all shadow-sm bg-white text-emerald-700';
+                tabAdmin.className = 'flex-1 py-2.5 text-xs font-semibold rounded-xl text-slate-500 transition-all hover:text-slate-800';
+                labelId.textContent = 'Username Wali Kelas';
+                if (IS_PREVIEW) {
+                    inputId.value = 'ustadz';
+                    inputPass.value = '123';
+                }
+            } else {
+                tabAdmin.className = 'flex-1 py-2.5 text-xs font-bold rounded-xl transition-all shadow-sm bg-white text-emerald-700';
+                tabWali.className = 'flex-1 py-2.5 text-xs font-semibold rounded-xl text-slate-500 transition-all hover:text-slate-800';
+                labelId.textContent = 'Email Admin / Kepala';
+                if (IS_PREVIEW) {
+                    inputId.value = 'admin@attahiyyah.sch.id';
+                    inputPass.value = 'admin123';
+                }
+            }
+        };
+
+        window.handleLoginSubmit = function(e) {
+            e.preventDefault();
+            const role = document.getElementById('login-role').value;
+            const identifier = document.getElementById('login-identifier').value.trim();
+            const password = document.getElementById('login-password').value.trim();
+
+            if (role === 'wali') {
+                const found = state.waliKelasList.find(w => w.username === identifier && w.password === password);
+                if (found && found.status === 'Nonaktif') {
+                    showToast('Akun Wali Kelas sedang dinonaktifkan oleh Admin.', 'error');
+                    return;
+                }
+                if (found || (IS_PREVIEW && identifier === 'ustadz' && password === '123')) {
+                    state.currentUser = {
+                        role: 'wali',
+                        name: found ? found.nama : 'Irza Syauqi, S.Pd',
+                        username: identifier,
+                        kelasId: found && found.kelasId ? found.kelasId : 'c1'
+                    };
+                    state.selectedClassId = state.currentUser.kelasId;
+                    showToast(`Selamat Datang Ust. ${state.currentUser.name}`);
+                    render();
+                } else {
+                    showToast('Username / Password Wali Kelas Salah', 'error');
+                }
+            } else { // Admin
+                if ((IS_PREVIEW && identifier === 'admin@attahiyyah.sch.id' && password === 'admin123') || (!IS_PREVIEW && identifier && password)) {
+                    state.currentUser = {
+                        role: 'admin',
+                        name: 'Kepala Madrasah / Admin TU',
+                        email: identifier
+                    };
+                    showToast('Login Admin Berhasil');
+                    render();
+                } else {
+                    showToast('Email / Password Admin Salah', 'error');
+                }
+            }
+        };
+
+        window.handleLogout = function() {
+            state.currentUser = null;
+            showToast('Telah keluar dari aplikasi');
+            render();
+        };
+
+        // -------------------------------------------------------------------------
+        // 3. MAIN DASHBOARD LAYOUT & SAAS STRUCTURE
+        // -------------------------------------------------------------------------
+        function renderMainApp() {
+            // Hide Right Summary Panel for zero-scroll page spaciousness
+            const hideRightPanel = ['input-nilai', 'biodata', 'cetak-rapot', 'wali-kelas'].includes(state.activeTab);
+
+            return `
+            <div class="flex-1 flex h-screen overflow-hidden bg-[#F4F7FA]">
+                
+                <!-- KOLOM 1: Fixed Left Icon Rail -->
+                <aside class="w-16 bg-[#47B881] flex flex-col items-center justify-between py-4 shrink-0 no-print z-20">
+                    <div class="flex flex-col items-center gap-3">
+                        <div class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-white font-bold text-lg">
+                            <i data-lucide="book-open" class="w-6 h-6"></i>
+                        </div>
+                        <div class="w-8 h-0.5 bg-white/20 rounded-full my-0.5"></div>
+                        
+                        <button onclick="window.navigateTo('dashboard')" title="Dashboard" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'dashboard' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="window.navigateTo('santri')" title="Data Santri" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'santri' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="users" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="window.navigateTo('biodata')" title="Biodata Santri" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'biodata' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="user-check" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="window.navigateTo('input-nilai')" title="Input Nilai (1 Halaman)" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'input-nilai' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="file-edit" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="window.navigateTo('cetak-rapot')" title="Cetak Rapot F4" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'cetak-rapot' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="printer" class="w-5 h-5"></i>
+                        </button>
+                        
+                        ${state.currentUser.role === 'admin' ? `
+                        <div class="w-8 h-0.5 bg-white/20 rounded-full my-0.5"></div>
+                        <button onclick="window.navigateTo('kelas')" title="Kelola Kelas" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'kelas' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="building" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="window.navigateTo('wali-kelas')" title="Atur Wali Kelas" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'wali-kelas' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="user-cog" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="window.navigateTo('mapel')" title="Mata Pelajaran" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'mapel' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="book-marked" class="w-5 h-5"></i>
+                        </button>
+                        <button onclick="window.navigateTo('pengaturan')" title="Pengaturan Madrasah" class="p-2.5 rounded-xl transition-all ${state.activeTab === 'pengaturan' ? 'bg-white text-emerald-600 shadow-lg' : 'text-white/80 hover:bg-white/10'}">
+                            <i data-lucide="settings" class="w-5 h-5"></i>
+                        </button>
+                        ` : ''}
+                    </div>
+
+                    <button onclick="window.handleLogout()" title="Keluar" class="p-3 rounded-xl text-white/80 hover:bg-rose-500 hover:text-white transition-all">
+                        <i data-lucide="log-out" class="w-5 h-5"></i>
+                    </button>
+                </aside>
+
+                <!-- KOLOM 2: Secondary White Sidebar Panel -->
+                <aside class="w-56 bg-white border-r border-slate-200/80 flex flex-col justify-between hidden lg:flex shrink-0 no-print z-10">
+                    <div class="p-4">
+                        <!-- Brand -->
+                        <div class="flex items-center gap-2.5 pb-4 border-b border-slate-100 mb-4">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">
+                                MD
+                            </div>
+                            <div>
+                                <h2 class="font-bold text-slate-800 text-sm leading-tight">e-Rapot Diniyyah</h2>
+                                <p class="text-[10px] text-slate-400">Attahiyyah Soft-UI</p>
+                            </div>
+                        </div>
+
+                        <!-- CTA Button -->
+                        <button onclick="window.navigateTo('input-nilai')" class="w-full py-2.5 px-3 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 mb-4 transition-all">
+                            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                            <span>+ Input Nilai</span>
+                        </button>
+
+                        <!-- Nav List -->
+                        <nav class="space-y-1">
+                            <a href="#" onclick="window.navigateTo('dashboard'); return false;" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'dashboard' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                                <span>Dashboard</span>
+                            </a>
+                            <a href="#" onclick="window.navigateTo('santri'); return false;" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'santri' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i data-lucide="users" class="w-4 h-4"></i>
+                                <span>Data Santri</span>
+                            </a>
+                            <a href="#" onclick="window.navigateTo('biodata'); return false;" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'biodata' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <div class="flex items-center gap-3">
+                                    <i data-lucide="user-check" class="w-4 h-4"></i>
+                                    <span>Biodata Santri</span>
+                                </div>
+                                <span class="text-[9px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-bold uppercase">Baru</span>
+                            </a>
+                            <a href="#" onclick="window.navigateTo('input-nilai'); return false;" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'input-nilai' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i data-lucide="file-edit" class="w-4 h-4"></i>
+                                <span>Input Nilai</span>
+                            </a>
+                            <a href="#" onclick="window.navigateTo('cetak-rapot'); return false;" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'cetak-rapot' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i data-lucide="printer" class="w-4 h-4"></i>
+                                <span>Cetak Rapot</span>
+                            </a>
+
+                            ${state.currentUser.role === 'admin' ? `
+                            <div class="pt-3 pb-1">
+                                <p class="px-3 text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Admin Panel</p>
+                            </div>
+                            <a href="#" onclick="window.navigateTo('kelas'); return false;" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'kelas' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i data-lucide="building" class="w-4 h-4"></i>
+                                <span>Data Kelas</span>
+                            </a>
+                            <a href="#" onclick="window.navigateTo('wali-kelas'); return false;" class="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'wali-kelas' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <div class="flex items-center gap-3">
+                                    <i data-lucide="user-cog" class="w-4 h-4"></i>
+                                    <span>Atur Wali Kelas</span>
+                                </div>
+                                <span class="text-[9px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-bold">${state.waliKelasList.length}</span>
+                            </a>
+                            <a href="#" onclick="window.navigateTo('mapel'); return false;" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'mapel' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i data-lucide="book-marked" class="w-4 h-4"></i>
+                                <span>Mata Pelajaran</span>
+                            </a>
+                            <a href="#" onclick="window.navigateTo('pengaturan'); return false;" class="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${state.activeTab === 'pengaturan' ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i data-lucide="settings" class="w-4 h-4"></i>
+                                <span>Pengaturan</span>
+                            </a>
+                            ` : ''}
+                        </nav>
+                    </div>
+
+                    <!-- User Footer Info -->
+                    <div class="p-3 border-t border-slate-100 bg-slate-50/50 flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs uppercase shrink-0">
+                            ${state.currentUser.name.charAt(0)}
+                        </div>
+                        <div class="truncate">
+                            <p class="text-xs font-bold text-slate-800 truncate">${state.currentUser.name}</p>
+                            <p class="text-[10px] text-slate-500 capitalize">${state.currentUser.role === 'admin' ? 'Administrator' : 'Mudarris Khususi'}</p>
+                        </div>
+                    </div>
+                </aside>
+
+                <!-- KOLOM 3: Main Workspace -->
+                <main class="flex-1 flex flex-col min-w-0 bg-[#F4F7FA] overflow-y-auto ${['input-nilai', 'cetak-rapot'].includes(state.activeTab) ? 'lg:overflow-hidden' : ''}">
+                    ${renderActiveContent()}
+                </main>
+
+                <!-- KOLOM 4: Right Summary Panel (Otomatis disembunyikan di Input Nilai, Biodata & Cetak Rapot) -->
+                ${!hideRightPanel ? renderRightSummaryPanel() : ''}
+
+            </div>
+
+            <!-- Mobile Bottom Nav (<1024px) -->
+            <nav class="lg:hidden fixed bottom-3 left-3 right-3 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xl p-2 flex justify-around items-center z-40 no-print">
+                <button onclick="window.navigateTo('dashboard')" class="flex flex-col items-center gap-0.5 p-1.5 ${state.activeTab === 'dashboard' ? 'text-emerald-600 font-bold' : 'text-slate-400'}">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+                    <span class="text-[10px]">Home</span>
+                </button>
+                <button onclick="window.navigateTo('santri')" class="flex flex-col items-center gap-0.5 p-1.5 ${state.activeTab === 'santri' ? 'text-emerald-600 font-bold' : 'text-slate-400'}">
+                    <i data-lucide="users" class="w-5 h-5"></i>
+                    <span class="text-[10px]">Santri</span>
+                </button>
+                <button onclick="window.navigateTo('biodata')" class="flex flex-col items-center gap-0.5 p-1.5 ${state.activeTab === 'biodata' ? 'text-emerald-600 font-bold' : 'text-slate-400'}">
+                    <i data-lucide="user-check" class="w-5 h-5"></i>
+                    <span class="text-[10px]">Biodata</span>
+                </button>
+                <button onclick="window.navigateTo('input-nilai')" class="flex flex-col items-center gap-0.5 p-1.5 ${state.activeTab === 'input-nilai' ? 'text-emerald-600 font-bold' : 'text-slate-400'}">
+                    <i data-lucide="file-edit" class="w-5 h-5"></i>
+                    <span class="text-[10px]">Nilai</span>
+                </button>
+                <button onclick="window.navigateTo('cetak-rapot')" class="flex flex-col items-center gap-0.5 p-1.5 ${state.activeTab === 'cetak-rapot' ? 'text-emerald-600 font-bold' : 'text-slate-400'}">
+                    <i data-lucide="printer" class="w-5 h-5"></i>
+                    <span class="text-[10px]">Rapot</span>
+                </button>
+            </nav>
+            `;
+        }
+
+        window.navigateTo = function(tab) {
+            state.activeTab = tab;
+            render();
+        };
+
+        // -------------------------------------------------------------------------
+        // RIGHT SUMMARY PANEL (Statistik & Arc Gauge Progres)
+        // -------------------------------------------------------------------------
+        function renderRightSummaryPanel() {
+            const totalSantri = state.santri.length;
+            const filledCount = state.santri.filter(s => Object.keys(s.nilai || {}).length >= state.mapel.length).length;
+            const percentage = totalSantri > 0 ? Math.round((filledCount / totalSantri) * 100) : 0;
+            const dashoffset = 220 - (220 * percentage) / 100;
+
+            return `
+            <aside id="right-summary-panel" class="w-72 bg-white border-l border-slate-200/80 p-5 hidden xl:flex flex-col gap-6 shrink-0 no-print overflow-y-auto">
+                <!-- User Profile Header -->
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-800">Ringkasan Nilai</h3>
+                        <p class="text-xs text-slate-400">Progres Pengisian Kelas</p>
+                    </div>
+                    <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="bell" class="w-4 h-4"></i>
+                    </div>
+                </div>
+
+                <!-- Arc Gauge Progress -->
+                <div class="bg-gradient-to-br from-emerald-50 to-emerald-100/40 rounded-2xl p-5 border border-emerald-100 flex flex-col items-center text-center">
+                    <div class="relative w-36 h-24 flex items-center justify-center">
+                        <svg class="w-36 h-36 transform -rotate-90" viewBox="0 0 100 100">
+                            <!-- Background track -->
+                            <circle cx="50" cy="50" r="35" stroke="#E2E8F0" stroke-width="10" fill="none" stroke-dasharray="220" stroke-dashoffset="0" stroke-linecap="round"></circle>
+                            <!-- Progress gauge -->
+                            <circle cx="50" cy="50" r="35" stroke="#47B881" stroke-width="10" fill="none" stroke-dasharray="220" stroke-dashoffset="${dashoffset}" stroke-linecap="round" class="transition-all duration-700"></circle>
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center top-2">
+                            <span class="text-2xl font-extrabold text-slate-800">${percentage}%</span>
+                            <span class="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">Lengkap</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-600 font-medium mt-1">${filledCount} dari ${totalSantri} Santri terisi nilai</p>
+                </div>
+
+                <!-- Detail Badges -->
+                <div class="space-y-3">
+                    <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Statistik Marhalah</h4>
+                    
+                    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                                <i data-lucide="users" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-800">${totalSantri} Santri</p>
+                                <p class="text-[10px] text-slate-400">Total Terdaftar</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-bold text-emerald-600">Aktif</span>
+                    </div>
+
+                    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
+                                <i data-lucide="book-open" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-800">${state.mapel.length} Mata Pelajaran</p>
+                                <p class="text-[10px] text-slate-400">Kategori A/B/C/D</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Shortcut Card -->
+                <div class="mt-auto bg-emerald-600 text-white p-4 rounded-2xl shadow-lg shadow-emerald-500/20 relative overflow-hidden">
+                    <div class="absolute -right-4 -bottom-4 opacity-10">
+                        <i data-lucide="printer" class="w-28 h-28"></i>
+                    </div>
+                    <h4 class="font-bold text-sm mb-1">Cetak Rapot Massal</h4>
+                    <p class="text-xs text-emerald-100 mb-3">Cetak rapot seluruh santri 1 kelas secara langsung.</p>
+                    <button onclick="window.navigateTo('cetak-rapot')" class="w-full py-2 bg-white text-emerald-700 font-bold text-xs rounded-xl hover:bg-emerald-50 transition-all">
+                        Buka Cetak Rapot &rarr;
+                    </button>
+                </div>
+            </aside>
+            `;
+        }
+
+        // -------------------------------------------------------------------------
+        // ROUTER RENDERER
+        // -------------------------------------------------------------------------
+        function renderActiveContent() {
+            switch(state.activeTab) {
+                case 'dashboard': return renderDashboardView();
+                case 'santri': return renderSantriView();
+                case 'biodata': return renderBiodataView();
+                case 'input-nilai': return renderInputNilaiView();
+                case 'cetak-rapot': return renderCetakRapotView();
+                case 'kelas': return renderKelasView();
+                case 'wali-kelas': return renderWaliKelasView();
+                case 'mapel': return renderMapelView();
+                case 'pengaturan': return renderPengaturanView();
+                default: return renderDashboardView();
+            }
+        }
+
+        // Helper navigasi cepat per santri
+        window.selectAndNavigateBiodata = function(santriId) {
+            state.selectedSantriId = santriId;
+            state.activeTab = 'biodata';
+            render();
+        };
+
+        window.selectAndNavigateNilai = function(santriId) {
+            state.selectedSantriId = santriId;
+            state.activeTab = 'input-nilai';
+            render();
+        };
+
+        window.selectAndNavigateRapot = function(santriId) {
+            state.selectedSantriId = santriId;
+            state.activeTab = 'cetak-rapot';
+            render();
+        };
+
+        window.filterDashboardSantri = function(query) {
+            const q = (query || '').toLowerCase().trim();
+            document.querySelectorAll('[data-dashboard-santri]').forEach(row => {
+                const hay = (row.getAttribute('data-dashboard-santri') || '').toLowerCase();
+                row.style.display = hay.includes(q) ? '' : 'none';
+            });
+        };
+
+        // =========================================================================
+        // 4A. DASHBOARD UTAMA (TEMA EMERALD CLOUD SAAS)
+        // =========================================================================
+        function renderDashboardView() {
+            const totalSantri = state.santri.length;
+            const totalKelas = state.kelas.length;
+            const totalMapel = state.mapel.length;
+
+            return `
+            <div class="p-6 space-y-6 pb-24 lg:pb-6">
+
+                <!-- Top Search Bar -->
+                <div class="flex items-center gap-3">
+                    <div class="flex-1 bg-white rounded-2xl border border-slate-200/70 shadow-sm p-1.5 flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                            <i data-lucide="search" class="w-4 h-4"></i>
+                        </div>
+                        <input
+                            type="text"
+                            oninput="window.filterDashboardSantri(this.value)"
+                            placeholder="Cari nama santri atau Nomor Daftar Qaid (NIS)..."
+                            class="w-full text-xs sm:text-sm bg-transparent outline-none text-slate-700 placeholder:text-slate-400 pr-3"
+                        >
+                    </div>
+                    <button onclick="window.openModalAddSantri()" class="hidden sm:flex items-center gap-2 px-4 py-3 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-2xl shadow-md shadow-emerald-500/20 transition-all shrink-0">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span>+ Santri Baru</span>
+                    </button>
+                </div>
+
+                <!-- Quick Access Section -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold text-slate-800">Quick Access</h2>
+                        <span class="text-[11px] text-slate-400 font-medium">Tahun Ajaran ${state.madrasah.tahunAjaran}</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <!-- Primary Emerald Gradient Card -->
+                        <div onclick="window.navigateTo('input-nilai')" class="cursor-pointer bg-gradient-to-br from-emerald-400 to-emerald-600 text-white rounded-2xl p-5 shadow-lg shadow-emerald-500/25 hover:-translate-y-0.5 transition-all">
+                            <div class="flex items-center justify-between mb-5">
+                                <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                                    <i data-lucide="file-edit" class="w-5 h-5"></i>
+                                </div>
+                                <span class="text-[10px] font-bold bg-white/20 px-2.5 py-1 rounded-full">1 Halaman</span>
+                            </div>
+                            <h3 class="font-bold text-sm">Input Nilai Cepat</h3>
+                            <p class="text-xs text-emerald-50 mt-0.5">${totalMapel} Mata Pelajaran Bilingual</p>
+                        </div>
+
+                        <!-- White Card 2 -->
+                        <div onclick="window.navigateTo('cetak-rapot')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/70 shadow-sm hover:-translate-y-0.5 transition-all">
+                            <div class="flex items-center justify-between mb-5">
+                                <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center">
+                                    <i data-lucide="printer" class="w-5 h-5"></i>
+                                </div>
+                                <span class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">F4 / A4</span>
+                            </div>
+                            <h3 class="font-bold text-sm text-slate-800">Cetak Rapot Massal</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Format كشف الدرجات Resmi</p>
+                        </div>
+
+                        <!-- White Card 3 -->
+                        <div onclick="window.navigateTo('biodata')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/70 shadow-sm hover:-translate-y-0.5 transition-all">
+                            <div class="flex items-center justify-between mb-5">
+                                <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center">
+                                    <i data-lucide="user-check" class="w-5 h-5"></i>
+                                </div>
+                                <span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full">${totalSantri} Santri</span>
+                            </div>
+                            <h3 class="font-bold text-sm text-slate-800">Biodata Santri</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Identitas & Cetak Lembar Diri</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Folders / Daftar Kelas -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold text-slate-800">Kelas / Marhalah (${totalKelas})</h2>
+                        ${state.currentUser.role === 'admin' ? `<button onclick="window.openModalAddKelas()" class="text-xs font-bold text-emerald-600 hover:text-emerald-700">+ Tambah Kelas</button>` : ''}
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        ${state.kelas.map(k => {
+                            const countInClass = state.santri.filter(s => s.kelasId === k.id).length;
+                            return `
+                            <div onclick="state.selectedClassId='${k.id}'; window.navigateTo('santri');" class="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200/70 shadow-sm hover:border-emerald-300 hover:-translate-y-0.5 transition-all">
+                                <div class="flex items-center justify-between mb-3">
+                                    <div class="w-10 h-10 rounded-xl bg-emerald-100/80 text-emerald-600 flex items-center justify-center">
+                                        <i data-lucide="folder" class="w-5 h-5"></i>
+                                    </div>
+                                    <span class="font-amiri text-emerald-700 font-bold text-sm">${k.namaArab}</span>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-800 truncate">${k.nama}</h3>
+                                <p class="text-[11px] text-slate-400 truncate mt-0.5">${k.waliKelas}</p>
+                                <div class="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 text-[11px]">
+                                    <span class="text-slate-400">${countInClass} santri</span>
+                                    <span class="font-bold text-emerald-600">Aktif</span>
+                                </div>
+                            </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+
+                <!-- Daftar Santri & Peringkat Terbaru -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold text-slate-800">Daftar Santri & Rekap Nilai</h2>
+                        <button onclick="window.navigateTo('santri')" class="text-xs font-semibold text-slate-500 hover:text-emerald-600">Lihat Semua &rarr;</button>
+                    </div>
+                    <div class="space-y-2.5">
+                        ${state.santri.map(s => {
+                            const stats = calculateSantriStats(s);
+                            const rank = getSantriRank(s.id);
+                            return `
+                            <div data-dashboard-santri="${s.nama} ${s.nis}" class="bg-white rounded-xl px-4 py-3 border border-slate-200/70 shadow-sm flex flex-wrap items-center justify-between gap-3 hover:border-emerald-200 transition-all">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 font-extrabold text-xs flex items-center justify-center shrink-0">
+                                        #${rank}
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-slate-800 truncate">${s.nama}</p>
+                                        <p class="text-[11px] text-slate-400 font-mono">NIS: ${s.nis} • <span class="font-amiri text-emerald-700 text-xs">${s.namaArab || '-'}</span></p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-4">
+                                    <div class="text-right">
+                                        <p class="text-xs font-extrabold text-slate-800">${stats.total} <span class="text-[10px] font-medium text-slate-400">(Avg ${stats.avg})</span></p>
+                                        <p class="text-[10px] text-emerald-600 font-semibold">Kepribadian: ${s.kepribadian.kelakuan}</p>
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        <button onclick="window.selectAndNavigateNilai('${s.id}')" title="Input Nilai" class="p-2 bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 rounded-lg transition-all">
+                                            <i data-lucide="file-edit" class="w-4 h-4"></i>
+                                        </button>
+                                        <button onclick="window.selectAndNavigateRapot('${s.id}')" title="Cetak Rapot F4" class="p-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg transition-all">
+                                            <i data-lucide="printer" class="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+
+            </div>
+            `;
+        }
+
+        // =========================================================================
+        // 4B. HALAMAN BIODATA SANTRI (2-PANEL + CETAK LEMBAR BIODATA RESMI)
+        // =========================================================================
+        function renderBiodataView() {
+            const currentSantri = state.santri.find(s => s.id === state.selectedSantriId) || state.santri[0];
+            if (!currentSantri) return '<div class="p-6 text-sm text-slate-500">Belum ada data santri.</div>';
+
+            return `
+            <div class="p-5 space-y-4 pb-24 lg:pb-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Biodata Santri</h2>
+                        <p class="text-xs text-slate-500">Kelola identitas lengkap santri, orang tua/wali, pasfoto, dan cetak lembar biodata.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="window.openModalAddSantri()" class="px-3.5 py-2 bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition-all">
+                            <i data-lucide="user-plus" class="w-4 h-4 text-emerald-600"></i>
+                            <span>+ Santri Baru</span>
+                        </button>
+                        <button onclick="window.printBiodataSantri('${currentSantri.id}')" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow flex items-center gap-1.5 transition-all">
+                            <i data-lucide="printer" class="w-4 h-4"></i>
+                            <span>Cetak Biodata</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <!-- Panel Kiri: Daftar Santri -->
+                    <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-2.5 h-fit">
+                        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Daftar Santri (${state.santri.length})</span>
+                        </div>
+                        <div class="space-y-1.5 max-h-[65vh] overflow-y-auto pr-1">
+                            ${state.santri.map(s => `
+                                <button type="button" onclick="window.selectAndNavigateBiodata('${s.id}')" class="w-full text-left p-3 rounded-xl border transition-all flex items-center gap-3 ${s.id === currentSantri.id ? 'bg-emerald-50 border-emerald-300 shadow-sm' : 'bg-slate-50/60 border-transparent hover:bg-slate-100'}">
+                                    <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center overflow-hidden shrink-0">
+                                        ${s.foto ? `<img src="${s.foto}" class="w-full h-full object-cover">` : s.nama.charAt(0)}
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-xs font-bold text-slate-800 truncate">${s.nama}</p>
+                                        <p class="text-[11px] text-slate-400 font-mono">NIS: ${s.nis}</p>
+                                    </div>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <!-- Panel Kanan: Form Detail Biodata -->
+                    <form onsubmit="window.handleSaveBiodata(event, '${currentSantri.id}')" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-5">
+                        <!-- Header Foto & Ringkasan -->
+                        <div class="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-slate-100">
+                            <div class="w-24 h-28 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden shrink-0">
+                                ${currentSantri.foto ? `<img src="${currentSantri.foto}" alt="Pasfoto" class="w-full h-full object-cover">` : `<span class="text-[11px] text-slate-400 text-center px-2">Pasfoto<br>3×4</span>`}
+                            </div>
+                            <div class="flex-1 text-center sm:text-left">
+                                <h3 class="font-bold text-base text-slate-800">${currentSantri.nama}</h3>
+                                <p class="font-amiri text-emerald-700 text-base">${currentSantri.namaArab || '-'}</p>
+                                <div class="mt-2 flex flex-wrap justify-center sm:justify-start gap-2">
+                                    <label class="cursor-pointer px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-xl transition-all inline-flex items-center gap-1.5">
+                                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                        <span>Unggah Pasfoto</span>
+                                        <input type="file" accept="image/*" class="hidden" onchange="window.handlePhotoUpload(event, '${currentSantri.id}')">
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Data Pribadi -->
+                        <div>
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 mb-3">A. Identitas Pribadi Santri</h4>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Nomor Daftar Qaid (NIS)</label>
+                                    <input type="text" name="nis" value="${currentSantri.nis || ''}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">NISN / NIK</label>
+                                    <input type="text" name="nisn" value="${currentSantri.nisn || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Nama Lengkap (Indonesia)</label>
+                                    <input type="text" name="nama" value="${currentSantri.nama || ''}" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Nama Lengkap (Arab)</label>
+                                    <input type="text" name="namaArab" dir="rtl" value="${currentSantri.namaArab || ''}" class="w-full px-3 py-2 font-amiri text-sm bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Tempat Lahir</label>
+                                    <input type="text" name="tmptLahir" value="${currentSantri.tmptLahir || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Tanggal Lahir</label>
+                                    <input type="date" name="tglLahir" value="${currentSantri.tglLahir || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Jenis Kelamin</label>
+                                    <select name="jk" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                        <option value="Laki-laki" ${currentSantri.jk === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option>
+                                        <option value="Perempuan" ${currentSantri.jk === 'Perempuan' ? 'selected' : ''}>Perempuan</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Tanggal Diterima</label>
+                                    <input type="date" name="tglDiterima" value="${currentSantri.tglDiterima || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block font-bold text-slate-600 mb-1">Alamat Santri</label>
+                                    <textarea name="alamat" rows="2" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">${currentSantri.alamat || ''}</textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Data Orang Tua / Wali -->
+                        <div>
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 mb-3">B. Identitas Orang Tua / Wali</h4>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Nama Ayah</label>
+                                    <input type="text" name="namaAyah" value="${currentSantri.namaAyah || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Pekerjaan Ayah</label>
+                                    <input type="text" name="kerjaAyah" value="${currentSantri.kerjaAyah || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Nama Ibu</label>
+                                    <input type="text" name="namaIbu" value="${currentSantri.namaIbu || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Pekerjaan Ibu</label>
+                                    <input type="text" name="kerjaIbu" value="${currentSantri.kerjaIbu || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">Nama Wali (Opsional)</label>
+                                    <input type="text" name="namaWali" value="${currentSantri.namaWali || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                                <div>
+                                    <label class="block font-bold text-slate-600 mb-1">No. Telepon / WhatsApp</label>
+                                    <input type="text" name="noHp" value="${currentSantri.noHp || ''}" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end pt-3 border-t border-slate-100">
+                            <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow transition-all flex items-center gap-2">
+                                <i data-lucide="save" class="w-4 h-4"></i>
+                                <span>Simpan Perubahan Biodata</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            `;
+        }
+
+        window.handlePhotoUpload = function(e, santriId) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const s = state.santri.find(item => item.id === santriId);
+                if (s) {
+                    s.foto = ev.target.result;
+                    showToast('Pasfoto santri berhasil diperbarui!');
+                    render();
+                }
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.handleSaveBiodata = function(e, santriId) {
+            e.preventDefault();
+            const f = e.target;
+            const s = state.santri.find(item => item.id === santriId);
+            if (!s) return;
+
+            s.nis = f.nis.value.trim();
+            s.nisn = f.nisn.value.trim();
+            s.nama = f.nama.value.trim().toUpperCase();
+            s.namaArab = f.namaArab.value.trim();
+            s.tmptLahir = f.tmptLahir.value.trim();
+            s.tglLahir = f.tglLahir.value;
+            s.jk = f.jk.value;
+            s.tglDiterima = f.tglDiterima.value;
+            s.alamat = f.alamat.value.trim();
+            s.namaAyah = f.namaAyah.value.trim();
+            s.kerjaAyah = f.kerjaAyah.value.trim();
+            s.namaIbu = f.namaIbu.value.trim();
+            s.kerjaIbu = f.kerjaIbu.value.trim();
+            s.namaWali = f.namaWali.value.trim();
+            s.noHp = f.noHp.value.trim();
+
+            showToast(`Biodata ${s.nama} berhasil disimpan!`);
+            render();
+        };
+
+        window.printBiodataSantri = function(santriId) {
+            const s = state.santri.find(item => item.id === santriId);
+            if (!s) return;
+            const k = state.kelas.find(item => item.id === s.kelasId) || state.kelas[0];
+            const printWin = window.open('', '_blank');
+            if (!printWin) {
+                showToast('Popup cetak diblokir browser. Izinkan popup untuk mencetak.', 'error');
+                return;
+            }
+            printWin.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Biodata Santri - ${s.nama}</title>
+                    <script src="https://cdn.tailwindcss.com"><\/script>
+                    <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+                    <style>
+                        @media print { @page { size: 215mm 330mm; margin: 15mm; } }
+                        body { font-family: Arial, sans-serif; color: #000; background: #fff; }
+                        .font-amiri { font-family: 'Amiri', serif; }
+                    </style>
+                </head>
+                <body class="p-8 max-w-3xl mx-auto">
+                    <div class="text-center border-b-2 border-black pb-3 mb-6">
+                        <p class="font-amiri text-xl font-bold">تربية المعلمين والمعلمات الاسلامية معهد التحية الاسلامية</p>
+                        <p class="font-amiri text-2xl font-bold">المدرسة الدينية التحية</p>
+                        <p class="text-xs mt-1">Alamat : ${state.madrasah.alamat}</p>
+                    </div>
+
+                    <h2 class="text-center font-bold text-base underline mb-6 tracking-wide">KETERANGAN TENTANG DIRI SANTRI</h2>
+
+                    <table class="w-full text-sm leading-7">
+                        <tr><td class="w-56">1. Nama Lengkap</td><td class="w-4">:</td><td class="font-bold">${s.nama}</td></tr>
+                        <tr><td>2. Nama Arab</td><td>:</td><td class="font-amiri text-base">${s.namaArab || '-'}</td></tr>
+                        <tr><td>3. Nomor Daftar Qaid / NIS</td><td>:</td><td>${s.nis}</td></tr>
+                        <tr><td>4. NISN</td><td>:</td><td>${s.nisn || '-'}</td></tr>
+                        <tr><td>5. Tempat, Tanggal Lahir</td><td>:</td><td>${s.tmptLahir || '-'}, ${s.tglLahir || '-'}</td></tr>
+                        <tr><td>6. Jenis Kelamin</td><td>:</td><td>${s.jk || '-'}</td></tr>
+                        <tr><td>7. Kelas / Marhalah</td><td>:</td><td>${k ? k.nama : '-'}</td></tr>
+                        <tr><td>8. Tanggal Diterima</td><td>:</td><td>${s.tglDiterima || '-'}</td></tr>
+                        <tr><td>9. Alamat Santri</td><td>:</td><td>${s.alamat || '-'}</td></tr>
+                        <tr><td>10. Nama Ayah</td><td>:</td><td>${s.namaAyah || '-'} (${s.kerjaAyah || '-'})</td></tr>
+                        <tr><td>11. Nama Ibu</td><td>:</td><td>${s.namaIbu || '-'} (${s.kerjaIbu || '-'})</td></tr>
+                        <tr><td>12. Nama Wali</td><td>:</td><td>${s.namaWali || '-'}</td></tr>
+                        <tr><td>13. No. Telepon / HP</td><td>:</td><td>${s.noHp || '-'}</td></tr>
+                    </table>
+
+                    <div class="mt-12 flex justify-between items-end">
+                        <div class="w-28 h-36 border border-black flex items-center justify-center text-xs text-slate-500 overflow-hidden">
+                            ${s.foto ? `<img src="${s.foto}" class="w-full h-full object-cover">` : 'Pasfoto 3×4'}
+                        </div>
+                        <div class="text-center text-sm w-64">
+                            <p>Tangerang, ${state.madrasah.tglRapot}</p>
+                            <p class="font-bold mt-1">Kepala Madrasah Diniyyah</p>
+                            <div class="h-20"></div>
+                            <p class="font-bold underline">${state.madrasah.kepalaIndo}</p>
+                        </div>
+                    </div>
+                </body>
+                </html>
+            `);
+            printWin.document.close();
+            setTimeout(() => printWin.print(), 500);
+        };
+
+        // =========================================================================
+        // 5. FORM INPUT NILAI 1 HALAMAN RAPI & SEJAJAR (ZERO-SCROLL DESKTOP)
+        // =========================================================================
+        function renderInputNilaiView() {
+            const currentSantri = state.santri.find(s => s.id === state.selectedSantriId) || state.santri[0];
+            if (!currentSantri) return '<div class="p-6">Data santri tidak ditemukan.</div>';
+
+            const currentIndex = state.santri.findIndex(s => s.id === currentSantri.id);
+            const prevSantri = state.santri[currentIndex - 1];
+            const nextSantri = state.santri[currentIndex + 1];
+
+            const categories = [
+                { kode: 'A', label: 'A. TES TULIS', arab: 'أ. الكتابة', items: state.mapel.filter(m => m.kategori === 'A') },
+                { kode: 'B', label: 'B. QIROATUL KUTUB', arab: 'ب. القراءة الكتب', items: state.mapel.filter(m => m.kategori === 'B') },
+                { kode: 'C', label: 'C. MUHAFADZOH', arab: 'ج. المحافظة', items: state.mapel.filter(m => m.kategori === 'C') },
+                { kode: 'D', label: 'D. PROGRAM UNGGULAN', arab: 'د. نشاط الافضلية', items: state.mapel.filter(m => m.kategori === 'D') }
+            ];
+
+            const stats = calculateSantriStats(currentSantri);
+            const rank = getSantriRank(currentSantri.id);
+            const firstMapelVal = state.mapel[0] ? (currentSantri.nilai[state.mapel[0].id] || 0) : 0;
+
+            let rowCounter = 0;
+
+            return `
+            <div class="flex-1 flex flex-col h-full lg:h-screen lg:overflow-hidden bg-[#F4F7FA]">
+                
+                <!-- HEADER BAR KOMPAK (56px) -->
+                <div class="h-14 bg-white border-b border-slate-200/80 px-4 flex items-center justify-between shrink-0 gap-3 z-10 no-print">
+                    
+                    <!-- Left: Santri Switcher & Prev/Next -->
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="hidden xl:inline-flex items-center justify-center w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 font-bold text-xs shrink-0">
+                            ${currentIndex + 1}/${state.santri.length}
+                        </span>
+                        <select onchange="window.selectAndNavigateNilai(this.value)" class="px-3 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none max-w-[230px] truncate">
+                            ${state.santri.map(s => `<option value="${s.id}" ${s.id === currentSantri.id ? 'selected' : ''}>${s.nama} (${s.nis})</option>`).join('')}
+                        </select>
+                        
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" ${!prevSantri ? 'disabled class="opacity-40 px-2.5 py-1.5 bg-slate-100 rounded-lg text-xs font-semibold cursor-not-allowed"' : `onclick="window.selectAndNavigateNilai('${prevSantri.id}')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg text-xs font-bold transition-all"`}>
+                                &lt; Prev
+                            </button>
+                            <button type="button" ${!nextSantri ? 'disabled class="opacity-40 px-2.5 py-1.5 bg-slate-100 rounded-lg text-xs font-semibold cursor-not-allowed"' : `onclick="window.selectAndNavigateNilai('${nextSantri.id}')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg text-xs font-bold transition-all"`}>
+                                Next &gt;
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Middle: Live Rekap Badges -->
+                    <div class="hidden md:flex items-center gap-2 shrink-0">
+                        <div class="px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-1.5">
+                            <span class="text-[10px] text-emerald-600 font-bold uppercase">Jumlah</span>
+                            <span class="text-xs font-extrabold text-emerald-800 tabular-nums" id="live-total-badge">${stats.total}</span>
+                        </div>
+                        <div class="px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-1.5">
+                            <span class="text-[10px] text-emerald-600 font-bold uppercase">Rata-rata</span>
+                            <span class="text-xs font-extrabold text-emerald-800 tabular-nums" id="live-avg-badge">${stats.avg}</span>
+                        </div>
+                        <div class="px-3 py-1 bg-blue-50 border border-blue-200 rounded-xl flex items-center gap-1.5">
+                            <span class="text-[10px] text-blue-600 font-bold uppercase">Rank</span>
+                            <span class="text-xs font-extrabold text-blue-800 tabular-nums">#${rank}</span>
+                        </div>
+                    </div>
+
+                    <!-- Right: Action Buttons -->
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="window.selectAndNavigateRapot('${currentSantri.id}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Preview F4</span>
+                        </button>
+                        <button type="button" onclick="window.handleSaveSingleNilai('${currentSantri.id}', false)" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow transition-all flex items-center gap-1.5">
+                            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                            <span>Simpan Nilai</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- MAIN AREA 12-KOLOM SEJAJAR (7 KOLOM TABEL MAPEL + 5 KOLOM PENILAIAN PENDUKUNG) -->
+                <form id="form-input-nilai" onsubmit="event.preventDefault();" class="grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 flex-1 min-h-0 overflow-y-auto lg:overflow-hidden pb-20 lg:pb-3">
+                    
+                    <!-- ======================================================= -->
+                    <!-- PANEL KIRI (7 KOLOM): TABEL MATA PELAJARAN A, B, C, D TERATUR -->
+                    <!-- ======================================================= -->
+                    <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-sm flex flex-col min-h-0 overflow-hidden">
+                        
+                        <!-- Card Header -->
+                        <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200/70 flex items-center justify-between shrink-0">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Nilai Mata Pelajaran (1–${state.mapel.length})</h3>
+                            </div>
+                            <span class="text-xs font-amiri font-bold text-emerald-700">المواد و الدرجات</span>
+                        </div>
+
+                        <!-- Unified Aligned Table -->
+                        <div class="flex-1 flex flex-col justify-between min-h-0 overflow-y-auto">
+                            <table class="w-full border-collapse table-fixed">
+                                <thead class="bg-white sticky top-0 z-10 border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-400">
+                                    <tr>
+                                        <th class="py-1.5 pl-3 pr-1 text-center w-9">No</th>
+                                        <th class="py-1.5 px-2 text-left">Mata Pelajaran</th>
+                                        <th class="py-1.5 px-2 text-right w-32 hidden sm:table-cell font-amiri text-xs">المادة</th>
+                                        <th class="py-1.5 px-2 text-center w-20">Nilai</th>
+                                        <th class="py-1.5 pl-2 pr-3 text-left w-32 hidden md:table-cell">Terbilang</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 text-xs">
+                                    ${categories.map(cat => {
+                                        if (cat.items.length === 0) return '';
+                                        return `
+                                        <!-- Category Divider Row -->
+                                        <tr class="bg-emerald-50/70 border-y border-emerald-100">
+                                            <td colspan="5" class="py-1 px-3">
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-[10px] font-extrabold text-emerald-800 tracking-wider uppercase">${cat.label}</span>
+                                                    <span class="text-xs font-amiri font-bold text-emerald-700 leading-none">${cat.arab}</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        ${cat.items.map(m => {
+                                            rowCounter++;
+                                            const val = currentSantri.nilai[m.id] !== undefined ? currentSantri.nilai[m.id] : 0;
+                                            return `
+                                            <tr class="hover:bg-emerald-50/30 transition-colors">
+                                                <td class="py-1 pl-3 pr-1 text-center text-[11px] font-bold text-slate-400 tabular-nums">${rowCounter}</td>
+                                                <td class="py-1 px-2 font-semibold text-slate-800 truncate" title="${m.nama}">${m.nama}</td>
+                                                <td class="py-1 px-2 text-right font-amiri text-sm text-emerald-700 truncate hidden sm:table-cell" dir="rtl">${m.namaArab}</td>
+                                                <td class="py-1 px-2 text-center">
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        max="100"
+                                                        name="score_${m.id}"
+                                                        value="${val}"
+                                                        onfocus="this.select(); window.updateTerbilangFocus('${m.id}')"
+                                                        oninput="window.onScoreInputLive('${m.id}', this.value)"
+                                                        class="w-16 h-7 text-center font-extrabold text-xs tabular-nums bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                                                    >
+                                                </td>
+                                                <td class="py-1 pl-2 pr-3 text-[11px] text-slate-500 italic truncate hidden md:table-cell" id="preview-terbilang-${m.id}">
+                                                    ${terbilangIndonesia(val)}
+                                                </td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+                                        `;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================= -->
+                    <!-- PANEL KANAN (5 KOLOM): REKAP, KEPRIBADIAN, ABSENSI, CATATAN -->
+                    <!-- ======================================================= -->
+                    <div class="lg:col-span-5 flex flex-col gap-2.5 min-h-0">
+                        
+                        <!-- 1. Live Rekap Banner + Terbilang Arab Aktif -->
+                        <div class="bg-gradient-to-br from-emerald-600 to-emerald-700 text-white rounded-2xl p-3.5 shadow-md shrink-0">
+                            <div class="grid grid-cols-3 gap-2 text-center pb-2.5 border-b border-white/20">
+                                <div>
+                                    <span class="block text-[10px] text-emerald-100 uppercase font-bold">Jumlah / المجموع</span>
+                                    <span class="block text-xl font-extrabold tabular-nums mt-0.5" id="rekap-card-total">${stats.total}</span>
+                                </div>
+                                <div class="border-x border-white/20">
+                                    <span class="block text-[10px] text-emerald-100 uppercase font-bold">Rata-rata / المعدل</span>
+                                    <span class="block text-xl font-extrabold tabular-nums mt-0.5" id="rekap-card-avg">${stats.avg}</span>
+                                </div>
+                                <div>
+                                    <span class="block text-[10px] text-emerald-100 uppercase font-bold">Ranking / الدرجة</span>
+                                    <span class="block text-xl font-extrabold tabular-nums mt-0.5">#${rank}</span>
+                                </div>
+                            </div>
+                            <div class="pt-2 flex items-center justify-between gap-2">
+                                <span class="text-[10px] uppercase tracking-wider text-emerald-100 font-bold">Terbilang Arab Aktif:</span>
+                                <p class="font-amiri text-base font-bold text-white leading-none" dir="rtl" id="live-arabic-terbilang">
+                                    ${terbilangArab(firstMapelVal)} (${toArabicDigits(firstMapelVal)})
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- 2. Kepribadian & Absensi Sejajar (Grid 2 Kolom Tinggi Sama) -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 shrink-0">
+                            <!-- Kartu Kepribadian -->
+                            <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                                <div class="flex justify-between items-center pb-1.5 border-b border-slate-100 mb-2">
+                                    <span class="text-[11px] font-extrabold text-slate-800 uppercase tracking-wider">Kepribadian</span>
+                                    <span class="text-[10px] text-slate-400 font-semibold">A–D</span>
+                                </div>
+                                <div class="space-y-1.5 text-xs">
+                                    <div class="grid grid-cols-12 items-center gap-1">
+                                        <span class="col-span-5 font-semibold text-slate-700 text-[11px]">1. Kelakuan</span>
+                                        <select name="kelakuan" class="col-span-7 h-7 px-2 text-[11px] font-bold bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500">
+                                            ${['A','B','C','D'].map(opt => `<option value="${opt}" ${currentSantri.kepribadian.kelakuan === opt ? 'selected' : ''}>${opt} - ${predikatKepribadian(opt)}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                    <div class="grid grid-cols-12 items-center gap-1">
+                                        <span class="col-span-5 font-semibold text-slate-700 text-[11px]">2. Kerajinan</span>
+                                        <select name="kerajinan" class="col-span-7 h-7 px-2 text-[11px] font-bold bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500">
+                                            ${['A','B','C','D'].map(opt => `<option value="${opt}" ${currentSantri.kepribadian.kerajinan === opt ? 'selected' : ''}>${opt} - ${predikatKepribadian(opt)}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                    <div class="grid grid-cols-12 items-center gap-1">
+                                        <span class="col-span-5 font-semibold text-slate-700 text-[11px]">3. Kerapihan</span>
+                                        <select name="kerapihan" class="col-span-7 h-7 px-2 text-[11px] font-bold bg-slate-50 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500">
+                                            ${['A','B','C','D'].map(opt => `<option value="${opt}" ${currentSantri.kepribadian.kerapihan === opt ? 'selected' : ''}>${opt} - ${predikatKepribadian(opt)}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Kartu Absensi -->
+                            <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+                                <div class="flex justify-between items-center pb-1.5 border-b border-slate-100 mb-2">
+                                    <span class="text-[11px] font-extrabold text-slate-800 uppercase tracking-wider">Absensi</span>
+                                    <span class="text-xs font-amiri text-emerald-700 font-bold leading-none">كشف الغياب</span>
+                                </div>
+                                <div class="space-y-1.5 text-xs">
+                                    <div class="grid grid-cols-12 items-center gap-1">
+                                        <span class="col-span-7 font-semibold text-slate-700 text-[11px]">Sakit <span class="font-amiri text-emerald-700 ml-1">(بعذر)</span></span>
+                                        <input type="number" min="0" name="sakit" value="${currentSantri.absensi.sakit}" class="col-span-5 h-7 text-center font-bold text-xs tabular-nums bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500">
+                                    </div>
+                                    <div class="grid grid-cols-12 items-center gap-1">
+                                        <span class="col-span-7 font-semibold text-slate-700 text-[11px]">Izin <span class="font-amiri text-emerald-700 ml-1">(بغير عذر)</span></span>
+                                        <input type="number" min="0" name="izin" value="${currentSantri.absensi.izin}" class="col-span-5 h-7 text-center font-bold text-xs tabular-nums bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500">
+                                    </div>
+                                    <div class="grid grid-cols-12 items-center gap-1">
+                                        <span class="col-span-7 font-semibold text-slate-700 text-[11px]">Alpa <span class="font-amiri text-emerald-700 ml-1">(بغير بيان)</span></span>
+                                        <input type="number" min="0" name="alpa" value="${currentSantri.absensi.alpa}" class="col-span-5 h-7 text-center font-bold text-xs tabular-nums bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Catatan Wali Kelas (Fleksibel mengisi sisa ruang vertikal) -->
+                        <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex flex-col flex-1 min-h-[120px]">
+                            <div class="flex justify-between items-center pb-1.5 border-b border-slate-100 mb-2 shrink-0">
+                                <span class="text-[11px] font-extrabold text-slate-800 uppercase tracking-wider">Catatan Wali Kelas</span>
+                                <span class="text-xs font-amiri text-emerald-700 font-bold leading-none">الكتابة مدرس خصوصي</span>
+                            </div>
+                            
+                            <textarea name="catatan" class="flex-1 w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none italic text-slate-700 resize-none">${currentSantri.catatan || ''}</textarea>
+                            
+                            <div class="flex flex-wrap items-center justify-between gap-1.5 mt-2 shrink-0">
+                                <div class="flex flex-wrap gap-1">
+                                    <button type="button" onclick="window.applyCatatanPreset('${currentSantri.id}', 'Jaga niat, kuatkan tekad & perbanyak murojaah. Siapkan dirimu untuk mengikuti sidang munaqosyah.')" class="text-[10px] bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 px-2 py-1 rounded-lg font-medium transition-all">
+                                        + Murojaah
+                                    </button>
+                                    <button type="button" onclick="window.applyCatatanPreset('${currentSantri.id}', 'Pertahankan prestasi luar biasa ini, jadilah teladan bagi teman-temanmu.')" class="text-[10px] bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 px-2 py-1 rounded-lg font-medium transition-all">
+                                        + Prestasi
+                                    </button>
+                                    <button type="button" onclick="window.applyCatatanPreset('${currentSantri.id}', 'Tingkatkan lagi kedisiplinan, kehadiran, dan hafalan di semester berikutnya.')" class="text-[10px] bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 px-2 py-1 rounded-lg font-medium transition-all">
+                                        + Disiplin
+                                    </button>
+                                </div>
+                                ${nextSantri ? `
+                                <button type="button" onclick="window.handleSaveSingleNilai('${currentSantri.id}', true)" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-xl shadow-sm transition-all flex items-center gap-1">
+                                    <span>Simpan & Lanjut</span>
+                                    <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                                </button>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                    </div>
+
+                </form>
+            </div>
+            `;
+        }
+
+        window.updateTerbilangFocus = function(mapelId) {
+            const form = document.getElementById('form-input-nilai');
+            if (!form) return;
+            const input = form.querySelector(`[name="score_${mapelId}"]`);
+            if (input) {
+                const val = Number(input.value) || 0;
+                const arabDisplay = document.getElementById('live-arabic-terbilang');
+                if (arabDisplay) {
+                    arabDisplay.textContent = `${terbilangArab(val)} (${toArabicDigits(val)})`;
+                }
+            }
+        };
+
+        window.onScoreInputLive = function(mapelId, value) {
+            const val = Number(value) || 0;
+            const santri = state.santri.find(s => s.id === state.selectedSantriId);
+            if (santri) {
+                santri.nilai[mapelId] = val;
+            }
+
+            // Live Update Terbilang ID in Row
+            const rowPreview = document.getElementById(`preview-terbilang-${mapelId}`);
+            if (rowPreview) rowPreview.textContent = terbilangIndonesia(val);
+
+            // Live Update Live Arabic Terbilang Box
+            const arabDisplay = document.getElementById('live-arabic-terbilang');
+            if (arabDisplay) arabDisplay.textContent = `${terbilangArab(val)} (${toArabicDigits(val)})`;
+
+            // Recalculate Live Stats
+            if (santri) {
+                const stats = calculateSantriStats(santri);
+                const totalB = document.getElementById('live-total-badge');
+                const avgB = document.getElementById('live-avg-badge');
+                const cardTotal = document.getElementById('rekap-card-total');
+                const cardAvg = document.getElementById('rekap-card-avg');
+
+                if (totalB) totalB.textContent = stats.total;
+                if (avgB) avgB.textContent = stats.avg;
+                if (cardTotal) cardTotal.textContent = stats.total;
+                if (cardAvg) cardAvg.textContent = stats.avg;
+            }
+        };
+
+        window.applyCatatanPreset = function(santriId, text) {
+            const form = document.getElementById('form-input-nilai');
+            if (form && form.catatan) {
+                form.catatan.value = text;
+            }
+        };
+
+        window.handleSaveSingleNilai = function(santriId, andNext = false) {
+            const form = document.getElementById('form-input-nilai');
+            const santri = state.santri.find(s => s.id === santriId);
+            if (!santri || !form) return;
+
+            // Collect scores
+            state.mapel.forEach(m => {
+                const input = form.querySelector(`[name="score_${m.id}"]`);
+                if (input) santri.nilai[m.id] = Number(input.value) || 0;
+            });
+
+            // Collect kepribadian
+            santri.kepribadian.kelakuan = form.kelakuan.value;
+            santri.kepribadian.kerajinan = form.kerajinan.value;
+            santri.kepribadian.kerapihan = form.kerapihan.value;
+
+            // Collect absensi
+            santri.absensi.sakit = Number(form.sakit.value) || 0;
+            santri.absensi.izin = Number(form.izin.value) || 0;
+            santri.absensi.alpa = Number(form.alpa.value) || 0;
+
+            // Collect catatan
+            santri.catatan = form.catatan.value.trim();
+
+            showToast(`Nilai ${santri.nama} Berhasil Disimpan!`);
+
+            if (andNext) {
+                const idx = state.santri.findIndex(s => s.id === santriId);
+                if (idx < state.santri.length - 1) {
+                    state.selectedSantriId = state.santri[idx + 1].id;
+                }
+            }
+            render();
+        };
+
+        // =========================================================================
+        // 6. FORMAT CETAK RAPOT PRESISI GAMBAR 2 (FULL PREVIEW KERTAS F4)
+        // =========================================================================
+        function renderCetakRapotView() {
+            const currentSantri = state.santri.find(s => s.id === state.selectedSantriId) || state.santri[0];
+            const currentKelas = state.kelas.find(k => k.id === state.selectedClassId) || state.kelas[0];
+            const sheetClass = state.printPaperSize === 'F4' ? 'paper-sheet-F4' : 'paper-sheet-A4';
+            const paperDimsText = state.printPaperSize === 'F4' ? 'F4 (215 × 330 mm)' : 'A4 (210 × 297 mm)';
+
+            return `
+            <div class="flex-1 flex flex-col h-full lg:h-screen lg:overflow-hidden bg-[#E9EEF4]">
+                
+                <!-- TOP TOOLBAR CETAK RAPOT -->
+                <div class="px-4 py-2.5 bg-white border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 no-print shadow-sm shrink-0 z-10">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select onchange="window.selectAndNavigateRapot(this.value)" class="px-3 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                            ${state.santri.map(s => `<option value="${s.id}" ${s.id === currentSantri.id ? 'selected' : ''}>Santri: ${s.nama}</option>`).join('')}
+                        </select>
+
+                        <!-- Paper Size Selector (Default F4) -->
+                        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                            <button type="button" onclick="window.setPrintPaperSize('F4')" class="px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${state.printPaperSize === 'F4' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}">F4 (215×330)</button>
+                            <button type="button" onclick="window.setPrintPaperSize('A4')" class="px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${state.printPaperSize === 'A4' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}">A4 (210×297)</button>
+                        </div>
+
+                        <!-- Zoom / Fit Full Page Controls -->
+                        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                            <button type="button" onclick="window.setPreviewZoom('fit')" class="px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${state.previewZoom === 'fit' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}">Full 1 Halaman</button>
+                            <button type="button" onclick="window.setPreviewZoom('75')" class="px-2 py-1 text-xs font-bold rounded-lg transition-all ${state.previewZoom === '75' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}">75%</button>
+                            <button type="button" onclick="window.setPreviewZoom('100')" class="px-2 py-1 text-xs font-bold rounded-lg transition-all ${state.previewZoom === '100' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}">100%</button>
+                        </div>
+
+                        <span class="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                            <span>${paperDimsText}</span>
+                            <span>•</span>
+                            <span id="preview-scale-label">Fit</span>
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="window.printAllRapotInClass()" class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl shadow transition-all flex items-center gap-1.5">
+                            <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+                            <span>Cetak Massal 1 Kelas</span>
+                        </button>
+                        <button type="button" onclick="window.printCurrentRapot()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow transition-all flex items-center gap-1.5">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                            <span>Cetak F4 Ini</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- FULL F4 PREVIEW STAGE -->
+                <div id="rapot-stage-wrapper" class="flex-1 overflow-auto p-3.5 flex justify-center items-start pb-20 lg:pb-3.5">
+                    <div id="rapot-scale-box" class="paper-preview-scaler flex justify-center shrink-0">
+                        <div id="rapot-single-print" class="bg-white ${sheetClass} px-9 py-7 shadow-2xl border border-slate-300 text-black print-area flex flex-col justify-between">
+                            ${renderSingleRapotSheet(currentSantri, currentKelas)}
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            `;
+        }
+
+        function renderSingleRapotSheet(s, k) {
+            const stats = calculateSantriStats(s);
+            const rank = getSantriRank(s.id);
+            const arabRank = toArabicDigits(rank);
+            const waliObj = state.waliKelasList.find(w => w.kelasId === (k ? k.id : '')) || null;
+
+            const mapelA = state.mapel.filter(m => m.kategori === 'A');
+            const mapelB = state.mapel.filter(m => m.kategori === 'B');
+            const mapelC = state.mapel.filter(m => m.kategori === 'C');
+            const mapelD = state.mapel.filter(m => m.kategori === 'D');
+
+            return `
+            <!-- RAPOT SHEET WRAPPER (PROPORSI PENUH KERTAS F4) -->
+            <div class="page-break font-sans flex flex-col justify-between flex-1 h-full">
+                
+                <div>
+                    <!-- 1. KOP SURAT ATTAHIYYAH -->
+                    <div class="relative pb-2.5 mb-3 border-b-2 border-black">
+                        <!-- Default SVG Emblem Logo Diniyyah Attahiyyah -->
+                        <div class="absolute left-0 top-0 w-16 h-16 flex items-center justify-center">
+                            <svg viewBox="0 0 100 100" class="w-16 h-16 text-emerald-700">
+                                <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" stroke-width="4"/>
+                                <path d="M25,65 Q50,30 75,65 M50,35 L50,75 M35,45 Q50,25 65,45" fill="none" stroke="currentColor" stroke-width="3"/>
+                            </svg>
+                        </div>
+
+                        <div class="text-center px-16">
+                            <p class="font-amiri text-xl font-bold leading-tight">تربية المعلمين والمعلمات الاسلامية معهد التحية الاسلامية</p>
+                            <p class="font-amiri text-2xl font-bold leading-tight mt-0.5">المدرسة الدينية التحية</p>
+                            <p class="text-[11px] text-slate-900 mt-1 font-sans">Alamat : ${state.madrasah.alamat}</p>
+                        </div>
+                    </div>
+
+                    <!-- 2. JUDUL RAPOT -->
+                    <h2 class="text-center font-amiri text-2xl font-bold mb-3 tracking-wide">كشف الدرجات</h2>
+
+                    <!-- 3. KOTAK UTAMA BERBINGKAI HITAM (border: 1.5px solid #000) -->
+                    <div style="border: 1.5px solid #000;" class="p-3.5 space-y-3.5">
+                        
+                        <!-- Header Identitas Santri (2 Sisi Sejajar) -->
+                        <div class="flex justify-between items-center text-xs font-bold border-b pb-2.5" style="border-bottom: 1px solid #000;">
+                            <div class="text-left font-sans space-y-1">
+                                <p>المرحلة \ الفصل : <span class="font-amiri text-sm font-bold">${k ? k.namaArab : 'الاول الاولى أ'}</span></p>
+                                <p>سنة الدراسية : <span class="font-bold">${state.madrasah.tahunAjaran}</span></p>
+                            </div>
+                            <div class="text-right font-amiri text-base space-y-1" dir="rtl">
+                                <p>الاسم : <span class="font-sans font-bold text-xs text-black mr-2">${s.nama}</span></p>
+                                <p>رقم دفتر القيد : <span class="font-sans font-bold text-xs text-black mr-2">${toArabicDigits(s.nis)}</span></p>
+                            </div>
+                        </div>
+
+                        <!-- TABEL NILAI KEMBAR KIRI-KANAN (Presisi Gambar 2 Dotted Separator) -->
+                        <div class="grid grid-cols-2 gap-2.5 text-xs">
+                            
+                            <!-- TABEL SISI KIRI (INDONESIA - LTR) -->
+                            <div>
+                                <table class="w-full border-collapse" style="border: 1px solid #000;">
+                                    <thead>
+                                        <tr style="border-bottom: 1.5px solid #000;" class="bg-slate-50">
+                                            <th class="p-1.5 text-center w-7" style="border-right: 1px dotted #000;">No</th>
+                                            <th class="p-1.5 text-left" style="border-right: 1px dotted #000;">Mata Pelajaran</th>
+                                            <th class="p-1.5 text-center w-12" style="border-right: 1px dotted #000;">Angka</th>
+                                            <th class="p-1.5 text-left">Huruf</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- Block A -->
+                                        <tr style="border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-right: 1px dotted #000;">A</td>
+                                            <td colspan="3" class="p-1">TES TULIS</td>
+                                        </tr>
+                                        ${mapelA.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center" style="border-right: 1px dotted #000;">${idx+1}</td>
+                                                <td class="p-1.5" style="border-right: 1px dotted #000;">${m.nama}</td>
+                                                <td class="p-1.5 text-center font-bold" style="border-right: 1px dotted #000;">${score}</td>
+                                                <td class="p-1.5 italic">${terbilangIndonesia(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Block B -->
+                                        <tr style="border-top: 1px solid #000; border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-right: 1px dotted #000;">B</td>
+                                            <td colspan="3" class="p-1">QIROATUL KUTUB</td>
+                                        </tr>
+                                        ${mapelB.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center" style="border-right: 1px dotted #000;">${mapelA.length + idx + 1}</td>
+                                                <td class="p-1.5" style="border-right: 1px dotted #000;">${m.nama}</td>
+                                                <td class="p-1.5 text-center font-bold" style="border-right: 1px dotted #000;">${score}</td>
+                                                <td class="p-1.5 italic">${terbilangIndonesia(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Block C -->
+                                        <tr style="border-top: 1px solid #000; border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-right: 1px dotted #000;">C</td>
+                                            <td colspan="3" class="p-1">MUHAFADZOH</td>
+                                        </tr>
+                                        ${mapelC.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center" style="border-right: 1px dotted #000;">${mapelA.length + mapelB.length + idx + 1}</td>
+                                                <td class="p-1.5" style="border-right: 1px dotted #000;">${m.nama}</td>
+                                                <td class="p-1.5 text-center font-bold" style="border-right: 1px dotted #000;">${score}</td>
+                                                <td class="p-1.5 italic">${terbilangIndonesia(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Block D -->
+                                        <tr style="border-top: 1px solid #000; border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-right: 1px dotted #000;">D</td>
+                                            <td colspan="3" class="p-1">PROGRAM UNGGULAN</td>
+                                        </tr>
+                                        ${mapelD.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center" style="border-right: 1px dotted #000;">${mapelA.length + mapelB.length + mapelC.length + idx + 1}</td>
+                                                <td class="p-1.5" style="border-right: 1px dotted #000;">${m.nama}</td>
+                                                <td class="p-1.5 text-center font-bold" style="border-right: 1px dotted #000;">${score}</td>
+                                                <td class="p-1.5 italic">${terbilangIndonesia(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Rekap Rows Indonesia -->
+                                        <tr style="border-top: 1.5px solid #000; border-bottom: 1px dotted #000;" class="font-bold">
+                                            <td colspan="2" class="p-1.5 text-left pl-2">JUMLAH</td>
+                                            <td class="p-1.5 text-center" style="border-right: 1px dotted #000; border-left: 1px dotted #000;">${stats.total}</td>
+                                            <td class="p-1.5 text-center font-bold">RATA-RATA</td>
+                                        </tr>
+                                        <tr class="font-bold">
+                                            <td colspan="2" class="p-1.5 text-left pl-2">RANGKING</td>
+                                            <td class="p-1.5 text-center" style="border-right: 1px dotted #000; border-left: 1px dotted #000;">${rank}</td>
+                                            <td class="p-1.5 text-center font-bold">${stats.avg}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- TABEL SISI KANAN (ARAB - RTL) -->
+                            <div dir="rtl">
+                                <table class="w-full border-collapse font-amiri text-sm" style="border: 1px solid #000;">
+                                    <thead>
+                                        <tr style="border-bottom: 1.5px solid #000;" class="bg-slate-50 font-bold">
+                                            <th class="p-1.5 text-center w-8" style="border-left: 1px dotted #000;">الرقم</th>
+                                            <th class="p-1.5 text-right" style="border-left: 1px dotted #000;">المواد و الفنون</th>
+                                            <th class="p-1.5 text-center w-12" style="border-left: 1px dotted #000;">المكتسبة</th>
+                                            <th class="p-1.5 text-right">اللفظ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- Block A Arab -->
+                                        <tr style="border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-left: 1px dotted #000;">أ</td>
+                                            <td colspan="3" class="p-1">الكتابة</td>
+                                        </tr>
+                                        ${mapelA.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(idx+1)}</td>
+                                                <td class="p-1.5" style="border-left: 1px dotted #000;">${m.namaArab}</td>
+                                                <td class="p-1.5 text-center font-bold font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(score)}</td>
+                                                <td class="p-1.5">${terbilangArab(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Block B Arab -->
+                                        <tr style="border-top: 1px solid #000; border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-left: 1px dotted #000;">ب</td>
+                                            <td colspan="3" class="p-1">القراءة الكتب</td>
+                                        </tr>
+                                        ${mapelB.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(mapelA.length + idx + 1)}</td>
+                                                <td class="p-1.5" style="border-left: 1px dotted #000;">${m.namaArab}</td>
+                                                <td class="p-1.5 text-center font-bold font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(score)}</td>
+                                                <td class="p-1.5">${terbilangArab(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Block C Arab -->
+                                        <tr style="border-top: 1px solid #000; border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-left: 1px dotted #000;">ج</td>
+                                            <td colspan="3" class="p-1">المحافظة</td>
+                                        </tr>
+                                        ${mapelC.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(mapelA.length + mapelB.length + idx + 1)}</td>
+                                                <td class="p-1.5" style="border-left: 1px dotted #000;">${m.namaArab}</td>
+                                                <td class="p-1.5 text-center font-bold font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(score)}</td>
+                                                <td class="p-1.5">${terbilangArab(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Block D Arab -->
+                                        <tr style="border-top: 1px solid #000; border-bottom: 1px dotted #000;" class="font-bold bg-slate-50/70">
+                                            <td class="p-1 text-center" style="border-left: 1px dotted #000;">د</td>
+                                            <td colspan="3" class="p-1">نشاط الافضلية</td>
+                                        </tr>
+                                        ${mapelD.map((m, idx) => {
+                                            const score = s.nilai[m.id] || 0;
+                                            return `
+                                            <tr style="border-bottom: 1px dotted #000;">
+                                                <td class="p-1.5 text-center font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(mapelA.length + mapelB.length + mapelC.length + idx + 1)}</td>
+                                                <td class="p-1.5" style="border-left: 1px dotted #000;">${m.namaArab}</td>
+                                                <td class="p-1.5 text-center font-bold font-sans text-xs" style="border-left: 1px dotted #000;">${toArabicDigits(score)}</td>
+                                                <td class="p-1.5">${terbilangArab(score)}</td>
+                                            </tr>
+                                            `;
+                                        }).join('')}
+
+                                        <!-- Rekap Rows Arab -->
+                                        <tr style="border-top: 1.5px solid #000; border-bottom: 1px dotted #000;" class="font-bold">
+                                            <td colspan="2" class="p-1.5 text-right pr-2">المجموع</td>
+                                            <td class="p-1.5 text-center font-sans text-xs" style="border-left: 1px dotted #000; border-right: 1px dotted #000;">${toArabicDigits(stats.total)}</td>
+                                            <td class="p-1.5 text-center">المعدل التراكمي</td>
+                                        </tr>
+                                        <tr class="font-bold">
+                                            <td colspan="2" class="p-1.5 text-right pr-2">الدرجة</td>
+                                            <td class="p-1.5 text-center font-sans text-xs" style="border-left: 1px dotted #000; border-right: 1px dotted #000;">${arabRank}</td>
+                                            <td class="p-1.5 text-center font-sans text-xs">${toArabicDigits(stats.avg)}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                        </div>
+
+                        <!-- BLOK KEPRIBADIAN & ABSENSI (SEJAJAR DOTTED) -->
+                        <div class="grid grid-cols-2 gap-3 text-xs pt-2.5" style="border-top: 1px solid #000;">
+                            <!-- Kepribadian -->
+                            <div class="space-y-1.5">
+                                <p class="font-bold text-center pb-1" style="border-bottom: 1px dotted #000;">KEPRIBADIAN</p>
+                                <div class="flex justify-between py-0.5" style="border-bottom: 1px dotted #000;"><span>1. Kelakuan</span><span class="font-bold">${s.kepribadian.kelakuan} — ${predikatKepribadian(s.kepribadian.kelakuan)}</span></div>
+                                <div class="flex justify-between py-0.5" style="border-bottom: 1px dotted #000;"><span>2. Kerajinan</span><span class="font-bold">${s.kepribadian.kerajinan} — ${predikatKepribadian(s.kepribadian.kerajinan)}</span></div>
+                                <div class="flex justify-between py-0.5"><span>3. Kerapihan</span><span class="font-bold">${s.kepribadian.kerapihan} — ${predikatKepribadian(s.kepribadian.kerapihan)}</span></div>
+                            </div>
+
+                            <!-- Absensi Bilingual -->
+                            <div class="space-y-1.5">
+                                <div class="flex justify-between font-bold pb-1" style="border-bottom: 1px dotted #000;">
+                                    <span>ABSENSI</span>
+                                    <span class="font-amiri text-sm">كشف الغياب</span>
+                                </div>
+                                <div class="flex justify-between items-center py-0.5" style="border-bottom: 1px dotted #000;">
+                                    <span>Sakit : <strong>${s.absensi.sakit || '-'}</strong></span>
+                                    <span class="font-amiri text-sm" dir="rtl">بعذر : <strong class="font-sans text-xs">${toArabicDigits(s.absensi.sakit)}</strong></span>
+                                </div>
+                                <div class="flex justify-between items-center py-0.5" style="border-bottom: 1px dotted #000;">
+                                    <span>Izin : <strong>${s.absensi.izin || '-'}</strong></span>
+                                    <span class="font-amiri text-sm" dir="rtl">بغير عذر : <strong class="font-sans text-xs">${toArabicDigits(s.absensi.izin)}</strong></span>
+                                </div>
+                                <div class="flex justify-between items-center py-0.5">
+                                    <span>Alpa : <strong>${s.absensi.alpa || '-'}</strong></span>
+                                    <span class="font-amiri text-sm" dir="rtl">بغير بيان : <strong class="font-sans text-xs">${toArabicDigits(s.absensi.alpa)}</strong></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- BLOK CATATAN WALI KELAS -->
+                        <div class="pt-3 pb-2" style="border-top: 1px solid #000;">
+                            <p class="font-amiri text-center font-bold text-base pb-1.5" style="border-bottom: 1px dotted #000;">الكتابة مدرس خصوصي</p>
+                            <p class="text-xs italic text-center mt-3 px-6 leading-relaxed min-h-[40px]">"${s.catatan || '-'}"</p>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 4. BLOK TANDA TANGAN (DI LUAR KOTAK UTAMA, POSISI BAWAH KERTAS F4) -->
+                <div class="mt-6 pt-2 flex justify-between items-start text-xs font-amiri">
+                    <!-- Kiri: Mudarris Khususi (Wali Kelas) -->
+                    <div class="text-center w-52">
+                        <p class="font-bold text-base">مدرس خصوصي</p>
+                        <div class="h-20 flex items-center justify-center my-1">
+                            ${waliObj && waliObj.ttdUrl ? `<img src="${waliObj.ttdUrl}" alt="TTD Wali" class="max-h-16 object-contain">` : ''}
+                        </div>
+                        <p class="font-sans font-bold text-xs underline">${k ? k.waliKelas : 'Irza Syauqi, S.Pd'}</p>
+                    </div>
+
+                    <!-- Kanan: Rais Madrasah (Kepala Madrasah) -->
+                    <div class="text-center w-60">
+                        <p class="font-amiri text-sm mb-0.5" dir="rtl">تانجيرانج ${state.madrasah.tglRapotArab}</p>
+                        <p class="font-bold text-base">رايس المدرسة الدينية</p>
+                        <div class="h-20 flex items-center justify-center my-1"></div>
+                        <p class="font-bold text-base underline">${state.madrasah.kepala}</p>
+                    </div>
+                </div>
+
+            </div>
+            `;
+        }
+
+        window.printCurrentRapot = function() {
+            updateDynamicPrintPageStyle();
+            window.print();
+        };
+
+        window.printAllRapotInClass = function() {
+            const currentKelas = state.kelas.find(k => k.id === state.selectedClassId) || state.kelas[0];
+            const printWin = window.open('', '_blank');
+            if (!printWin) {
+                showToast('Popup cetak diblokir browser. Izinkan popup untuk mencetak.', 'error');
+                return;
+            }
+            const pageSizeCss = state.printPaperSize === 'F4' ? '215mm 330mm' : '210mm 297mm';
+            const sheetsHtml = state.santri.map(s => `<div class="sheet-wrap">${renderSingleRapotSheet(s, currentKelas)}</div>`).join('');
+
+            printWin.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>Cetak Rapot Massal (${state.printPaperSize}) - ${currentKelas.nama}</title>
+                    <script src="https://cdn.tailwindcss.com"><\/script>
+                    <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+                    <style>
+                        @media print {
+                            @page { size: ${pageSizeCss}; margin: 10mm 12mm; }
+                        }
+                        body { font-family: sans-serif; font-size: 10.5pt; background: white; color: black; margin: 0; }
+                        .sheet-wrap { page-break-after: always; min-height: ${state.printPaperSize === 'F4' ? '305mm' : '272mm'}; display: flex; flex-direction: column; }
+                        .sheet-wrap:last-child { page-break-after: auto; }
+                    </style>
+                </head>
+                <body class="p-4">
+                    ${sheetsHtml}
+                </body>
+                </html>
+            `);
+            printWin.document.close();
+            setTimeout(() => printWin.print(), 600);
+        };
+
+        // =========================================================================
+        // 7. HALAMAN PENGATURAN WALI KELAS (MUDARRIS KHUSUSI)
+        // =========================================================================
+        function renderWaliKelasView() {
+            const totalWali = state.waliKelasList.length;
+            const aktifCount = state.waliKelasList.filter(w => w.status !== 'Nonaktif').length;
+            const assignedCount = state.waliKelasList.filter(w => w.kelasId).length;
+
+            return `
+            <div class="p-6 space-y-6 pb-24 lg:pb-6">
+                
+                <!-- Header -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Pengaturan Wali Kelas (Mudarris Khususi)</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Kelola akun login wali kelas, penugasan kelas binaan, dan tanda tangan digital rapot.</p>
+                    </div>
+                    <button onclick="window.openModalWali()" class="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20 flex items-center gap-2 self-start sm:self-auto transition-all">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i>
+                        <span>+ Tambah Wali Kelas</span>
+                    </button>
+                </div>
+
+                <!-- Summary Metric Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="user-cog" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] text-slate-400 font-semibold uppercase">Total Wali Kelas</p>
+                            <p class="text-xl font-extrabold text-slate-800">${totalWali}</p>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] text-slate-400 font-semibold uppercase">Akun Aktif</p>
+                            <p class="text-xl font-extrabold text-slate-800">${aktifCount}</p>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="building" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] text-slate-400 font-semibold uppercase">Sudah Ditugaskan Kelas</p>
+                            <p class="text-xl font-extrabold text-slate-800">${assignedCount} / ${state.kelas.length}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabel Daftar Wali Kelas -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto">
+                    <table class="w-full text-xs text-left min-w-[700px]">
+                        <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase text-[10px] tracking-wider">
+                            <tr>
+                                <th class="p-3.5">Nama Wali Kelas</th>
+                                <th class="p-3.5">Kelas Binaan</th>
+                                <th class="p-3.5">Akun Login (Username & Pass)</th>
+                                <th class="p-3.5 text-center">Tanda Tangan</th>
+                                <th class="p-3.5 text-center">Status</th>
+                                <th class="p-3.5 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${state.waliKelasList.length === 0 ? `
+                                <tr>
+                                    <td colspan="6" class="p-8 text-center text-slate-400">Belum ada data wali kelas. Klik "+ Tambah Wali Kelas" untuk memulai.</td>
+                                </tr>
+                            ` : state.waliKelasList.map(w => {
+                                const k = state.kelas.find(item => item.id === w.kelasId);
+                                const isPassVisible = !!state.visiblePasswords[w.id];
+                                return `
+                                <tr class="hover:bg-slate-50/70 transition-colors">
+                                    <td class="p-3.5">
+                                        <div class="flex items-center gap-3">
+                                            <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
+                                                ${w.nama.charAt(0).toUpperCase()}
+                                            </div>
+                                            <div>
+                                                <p class="font-bold text-slate-800">${w.nama}</p>
+                                                <p class="text-[10px] text-slate-400">${w.noHp || 'Belum ada No. HP'}</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="p-3.5">
+                                        ${k ? `
+                                            <p class="font-bold text-slate-800">${k.nama}</p>
+                                            <p class="font-amiri text-emerald-700 text-sm leading-tight">${k.namaArab}</p>
+                                        ` : `<span class="px-2 py-0.5 bg-slate-100 text-slate-500 rounded-md text-[10px] font-semibold">Belum Ditugaskan</span>`}
+                                    </td>
+                                    <td class="p-3.5">
+                                        <div class="flex flex-col gap-1">
+                                            <span class="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded w-fit">@${w.username}</span>
+                                            <div class="flex items-center gap-1.5 text-[11px] text-slate-500 font-mono">
+                                                <span>Pass: ${isPassVisible ? w.password : '••••••'}</span>
+                                                <button type="button" onclick="window.toggleWaliPass('${w.id}')" class="text-slate-400 hover:text-emerald-600" title="Tampilkan/Sembunyikan Password">
+                                                    <i data-lucide="${isPassVisible ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="p-3.5 text-center">
+                                        <label class="inline-flex flex-col items-center cursor-pointer group">
+                                            ${w.ttdUrl ? `
+                                                <img src="${w.ttdUrl}" class="h-8 max-w-[90px] object-contain border border-slate-200 rounded bg-white p-0.5 mb-1">
+                                                <span class="text-[10px] text-emerald-600 font-bold group-hover:underline">Ganti TTD</span>
+                                            ` : `
+                                                <span class="px-2.5 py-1 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 rounded-lg text-[10px] font-bold transition-all">Upload TTD</span>
+                                            `}
+                                            <input type="file" accept="image/*" class="hidden" onchange="window.handleTtdWaliUpload(event, '${w.id}')">
+                                        </label>
+                                    </td>
+                                    <td class="p-3.5 text-center">
+                                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${w.status === 'Nonaktif' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+                                            ${w.status || 'Aktif'}
+                                        </span>
+                                    </td>
+                                    <td class="p-3.5 text-right">
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <button type="button" onclick="window.openModalWali('${w.id}')" title="Edit Wali Kelas" class="p-2 bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 rounded-lg transition-all">
+                                                <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                            <button type="button" onclick="window.confirmDeleteWali('${w.id}')" title="Hapus Wali Kelas" class="p-2 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 rounded-lg transition-all">
+                                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+            `;
+        }
+
+        // =========================================================================
+        // 8. KELOLA KELAS, MAPEL & PENGATURAN ADMIN (FULL CRUD)
+        // =========================================================================
+        function renderKelasView() {
+            return `
+            <div class="p-6 space-y-6">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Kelola Kelas & Wali Kelas</h2>
+                        <p class="text-xs text-slate-400">Pengaturan marhalah dan penugasan mudarris khususi</p>
+                    </div>
+                    <button onclick="window.openModalAddKelas()" class="px-4 py-2 bg-emerald-600 text-white font-bold text-xs rounded-xl shadow">
+                        + Tambah Kelas
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50 text-slate-600 border-b">
+                            <tr>
+                                <th class="p-3">Nama Kelas (ID)</th>
+                                <th class="p-3">Nama Arab</th>
+                                <th class="p-3">Wali Kelas</th>
+                                <th class="p-3">Username Wali</th>
+                                <th class="p-3 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${state.kelas.map(k => `
+                            <tr>
+                                <td class="p-3 font-bold text-slate-800">${k.nama}</td>
+                                <td class="p-3 font-amiri text-emerald-700 text-base">${k.namaArab}</td>
+                                <td class="p-3">${k.waliKelas}</td>
+                                <td class="p-3 font-mono text-emerald-600">${k.waliUsername}</td>
+                                <td class="p-3 text-right">
+                                    <button onclick="window.showToast('Edit kelas siap!')" class="p-1.5 bg-slate-100 text-slate-600 rounded-lg"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                                </td>
+                            </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            `;
+        }
+
+        function renderMapelView() {
+            return `
+            <div class="p-6 space-y-6">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Kelola Mata Pelajaran</h2>
+                        <p class="text-xs text-slate-400">Daftar kurikulum bilingual Kategori A, B, C, dan D</p>
+                    </div>
+                    <button onclick="window.showToast('Tambah Mapel Baru')" class="px-4 py-2 bg-emerald-600 text-white font-bold text-xs rounded-xl shadow">
+                        + Mapel Baru
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50 text-slate-600 border-b">
+                            <tr>
+                                <th class="p-3 w-12">No</th>
+                                <th class="p-3">Kat</th>
+                                <th class="p-3">Nama Indonesia</th>
+                                <th class="p-3">Nama Arab</th>
+                                <th class="p-3 text-right">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${state.mapel.map((m, idx) => `
+                            <tr>
+                                <td class="p-3 font-bold">${idx+1}</td>
+                                <td class="p-3"><span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 font-bold rounded">${m.kategori}</span></td>
+                                <td class="p-3 font-bold text-slate-800">${m.nama}</td>
+                                <td class="p-3 font-amiri text-emerald-700 text-base">${m.namaArab}</td>
+                                <td class="p-3 text-right">
+                                    <button onclick="window.showToast('Edit Mapel')" class="p-1.5 bg-slate-100 text-slate-600 rounded-lg"><i data-lucide="edit" class="w-4 h-4"></i></button>
+                                </td>
+                            </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            `;
+        }
+
+        function renderPengaturanView() {
+            return `
+            <div class="p-6 max-w-3xl space-y-6">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800">Pengaturan Lembaga Madrasah</h2>
+                    <p class="text-xs text-slate-400">Informasi identitas kop dan penandatangan rapot</p>
+                </div>
+
+                <form onsubmit="window.handleSavePengaturan(event)" class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Madrasah</label>
+                        <input type="text" name="nama" value="${state.madrasah.nama}" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Alamat Lengkap Kop</label>
+                        <textarea name="alamat" rows="2" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">${state.madrasah.alamat}</textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kepala (Indonesia)</label>
+                            <input type="text" name="kepalaIndo" value="${state.madrasah.kepalaIndo}" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kepala (Arab)</label>
+                            <input type="text" name="kepala" value="${state.madrasah.kepala}" dir="rtl" class="w-full px-3 py-2 text-xs font-amiri bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tahun Ajaran</label>
+                            <input type="text" name="tahunAjaran" value="${state.madrasah.tahunAjaran}" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Rapot (Indonesia)</label>
+                            <input type="text" name="tglRapot" value="${state.madrasah.tglRapot}" class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow transition-all">
+                        Simpan Pengaturan
+                    </button>
+                </form>
+            </div>
+            `;
+        }
+
+        window.handleSavePengaturan = function(e) {
+            e.preventDefault();
+            const f = e.target;
+            state.madrasah.nama = f.nama.value;
+            state.madrasah.alamat = f.alamat.value;
+            state.madrasah.kepalaIndo = f.kepalaIndo.value;
+            state.madrasah.kepala = f.kepala.value;
+            state.madrasah.tahunAjaran = f.tahunAjaran.value;
+            state.madrasah.tglRapot = f.tglRapot.value;
+            showToast('Pengaturan madrasah disimpan!');
+            render();
+        };
+
+        function renderSantriView() {
+            return `
+            <div class="p-6 space-y-6">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800">Data Santri Marhalah</h2>
+                        <p class="text-xs text-slate-400">Total ${state.santri.length} santri terdaftar</p>
+                    </div>
+                    <button onclick="window.navigateTo('biodata')" class="px-4 py-2 bg-emerald-600 text-white font-bold text-xs rounded-xl shadow flex items-center gap-2">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Kelola / Tambah Biodata Santri</span>
+                    </button>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-50 text-slate-600 border-b">
+                            <tr>
+                                <th class="p-3">NIS</th>
+                                <th class="p-3">Nama Santri</th>
+                                <th class="p-3">Nama Arab</th>
+                                <th class="p-3">JK</th>
+                                <th class="p-3">Total Nilai</th>
+                                <th class="p-3 text-right">Aksi Cepat</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${state.santri.map(s => {
+                                const stats = calculateSantriStats(s);
+                                return `
+                                <tr>
+                                    <td class="p-3 font-mono font-bold text-emerald-700">${s.nis}</td>
+                                    <td class="p-3 font-bold text-slate-800">${s.nama}</td>
+                                    <td class="p-3 font-amiri text-emerald-700 text-base">${s.namaArab || '-'}</td>
+                                    <td class="p-3">${s.jk}</td>
+                                    <td class="p-3 font-bold">${stats.total} (Avg: ${stats.avg})</td>
+                                    <td class="p-3 text-right flex justify-end gap-1.5">
+                                        <button onclick="window.selectAndNavigateBiodata('${s.id}')" title="Biodata Detail" class="p-1.5 bg-slate-100 text-slate-700 hover:bg-emerald-100 rounded-lg"><i data-lucide="user-check" class="w-4 h-4"></i></button>
+                                        <button onclick="window.selectAndNavigateNilai('${s.id}')" title="Input Nilai" class="p-1.5 bg-slate-100 text-slate-700 hover:bg-emerald-100 rounded-lg"><i data-lucide="edit-3" class="w-4 h-4"></i></button>
+                                        <button onclick="window.selectAndNavigateRapot('${s.id}')" title="Cetak Rapot" class="p-1.5 bg-emerald-600 text-white rounded-lg"><i data-lucide="printer" class="w-4 h-4"></i></button>
+                                    </td>
+                                </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            `;
+        }
+
+        // =========================================================================
+        // INITIALIZATION
+        // =========================================================================
+        window.addEventListener('resize', () => {
+            if (state.activeTab === 'cetak-rapot') {
+                updateF4PreviewScale();
+            }
+        });
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', render);
+        } else {
+            render();
+        }
+    </script>
+</body>
+</html>
